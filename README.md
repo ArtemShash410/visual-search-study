@@ -131,13 +131,42 @@ Column meanings, exclusion rules and options: [analysis/README.md](analysis/READ
 
 ## Tests
 
-Unit tests use node's built-in test runner (Node 22 or newer, nothing to install):
+Unit tests use node's built-in test runner (Node 22 or newer, nothing to install). They check
+the image pairs, the assistant mark schedule, the settings, the participant text and the
+repository (wording, no tracking, no unexpected network use):
 
 ```bash
 npm test
 ```
 
+Analysis checks (Python 3 with pandas, numpy and scipy): simulated files are analysed and every
+table is rebuilt independently and compared with the output.
+
+```bash
+python3 -m unittest discover -s tests -p "test_analysis.py" -v
+```
+
 ### Browser tests
 
-<!-- End-to-end test instructions go here. -->
-No end-to-end test instructions yet.
+The browser tests drive the task in Chromium with [Playwright](https://playwright.dev). Playwright
+is not a dependency of the task itself; install it once (it is not added to `package.json`):
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+```
+
+Then, from the repository root:
+
+```bash
+node tests/e2e/run.js            # task screen, all four cells, saving paths, analysis of the browser files (~3 min)
+node tests/e2e/run.js --long     # also plays one session in real time to check its length (~14 min more)
+node tests/e2e/run.js plugin     # only the task screen tests (or: site)
+```
+
+The tests start their own local server (`python3 -m http.server`), so Python 3 must be on the
+path (set `VSS_PYTHON` to use another command). Uploads to DataPipe are always intercepted and
+answered by the test; nothing is sent to pipe.jspsych.org. jsPsych is loaded from the CDNs; set
+`VSS_VENDOR_DIR` to a `node_modules` folder that contains `jspsych`, `@jspsych/*` and
+`@jspsych-contrib/plugin-pipe` to work offline. Raw files, screenshots and the session length
+report are written to `data/test-output/` (gitignored).
