@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>Task screen check</title>
+  <!--
+    Developer page for the task screen only. Serve the repository root
+    (python3 -m http.server) and open /tests/dev-task.html with options:
+      set=A|B|practice  i=1..12 (pair number)  mode=ai|unassisted
+      n=4 (block size for the mark schedule)  feedback=1  debug=1  limit=40
+  -->
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.5.0/css/jspsych.css">
+  <link rel="stylesheet" href="../css/task.css">
+  <style>
+    body { margin: 0; }
+    #dev-output { white-space: pre-wrap; text-align: left; font: 12px/1.4 monospace; max-width: 900px; }
+  </style>
+  <script src="https://unpkg.com/jspsych@8.5.0/dist/index.browser.min.js"></script>
+  <script src="../js/stimuli.js"></script>
+  <script src="../js/ai-schedule.js"></script>
+  <script src="../js/plugin-spot-diff.js"></script>
+</head>
+<body>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var set = q.get('set') || 'A';
+    var i = parseInt(q.get('i') || '1', 10);
+    var n = parseInt(q.get('n') || '4', 10);
+    var assisted = q.get('mode') === 'ai';
+    var feedback = q.get('feedback') === '1';
+    var debug = q.get('debug') === '1';
+    var limit = parseInt(q.get('limit') || '40', 10);
+
+    var pair, marks = [], missed = [];
+    if (set === 'practice') {
+      pair = VS.Stimuli.getPairs('practice')[i - 1];
+      if (assisted) marks = VS.Schedule.practiceSchedule().per_pair[0].marks;
+    } else {
+      pair = VS.Stimuli.getPairs(set, Math.max(n, i))[i - 1];
+      if (assisted) {
+        var entry = VS.Schedule.getSchedule(set, Math.max(n, i)).per_pair[i - 1];
+        marks = entry.marks;
+        missed = entry.missed;
+      }
+    }
+
+    window.__vsResults = [];
+    window.__vsDone = false;
+    var jsPsych = initJsPsych({
+      on_finish: function () {
+        window.__vsDone = true;
+        var out = document.createElement('div');
+        out.id = 'dev-output';
+        out.textContent = JSON.stringify(window.__vsResults, null, 1);
+        jsPsych.getDisplayElement().appendChild(out);
+      }
+    });
+    window.__jsPsych = jsPsych;
+    jsPsych.run([{
+      type: jsPsychSpotDiff,
+      pair: pair,
+      marks: marks,
+      missed: missed,
+      condition: assisted ? 'ai_assisted' : 'unassisted',
+      pair_number: i,
+      n_pairs: set === 'practice' ? 2 : n,
+      time_limit_s: limit,
+      feedback: feedback,
+      debug: debug,
+      data: { task: set === 'practice' ? 'practice_pair' : 'pair' },
+      on_finish: function (data) { window.__vsResults.push(data); }
+    }]);
+  })();
+</script>
+</body>
+</html>
