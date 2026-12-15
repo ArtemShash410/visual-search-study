@@ -85,9 +85,7 @@
           'account. We record your browser type and screen size. ' +
           'We do not store your IP address.</p>' +
           '<h2>Risks</h2>' +
-          '<p>The risk is minimal. The task may be mildly tiring.</p>' +
-          '<h2>Questions?</h2>' +
-          '<p>Contact: ' + esc(RESEARCHER_CONTACT) + '</p>';
+          '<p>The risk is minimal. The task may be mildly tiring.</p>';
       },
       checkbox: 'I agree. I have read this information and I want to take part.',
       agree: 'I agree, continue',
@@ -115,7 +113,6 @@
       genderOptions: [
         { value: 'woman', label: 'Woman' },
         { value: 'man', label: 'Man' },
-        { value: 'non-binary', label: 'Non-binary' },
         { value: 'prefer_not', label: 'Prefer not to say' }
       ],
       vision: 'Do you have normal or corrected-to-normal vision? ' +
@@ -394,9 +391,6 @@
       title: 'Your responses could not be saved',
       body: 'Something went wrong while saving your responses.',
       instruction: 'If saving failed, please send this file to the researcher.',
-      contact: function () {
-        return 'Contact: ' + esc(RESEARCHER_CONTACT);
-      },
       download: 'Download my data',
       copy: 'Copy my data',
       copied: 'Copied',
@@ -425,7 +419,6 @@
         '<strong class="vs-pid">' + esc(o.participantId) + '</strong>. ' +
         'You do not need to give a reason. Your data will then be ' +
         'deleted.</p>' +
-        '<p>Contact: ' + esc(RESEARCHER_CONTACT) + '</p>' +
         '<h2>Please keep this to yourself</h2>' +
         '<p>Please do not tell other people about this. Some of them may ' +
         'still take part.</p>' +

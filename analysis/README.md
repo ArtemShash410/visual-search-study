@@ -47,35 +47,6 @@ debug-mode session (`T01`). All numbers are made up and only test the pipeline.
 The files match jsPsych's `csv()` output exactly: header = all keys in order of first appearance,
 every cell in double quotes, CRLF line ends, JSON for lists and objects.
 
-## Analyse real data
-
-1. Download all files from the OSF data component (see the main README) and put them in
-   `data/raw/`. Add any file a participant sent by e-mail after a failed upload. Sub-folders are
-   read too. `data/` is never committed.
-2. Run
-
-   ```bash
-   python analysis/analyze.py data/raw/ --out data/processed/
-   ```
-
-   Options: `--include-debug` keeps sessions recorded with `?debug=1` (normally excluded);
-   `--quiet` prints only warnings and the summary. Several input folders or files may be given.
-
-Every `.csv` file is read as text (`pandas.read_csv(dtype=str, keep_default_na=False)`); numbers
-and JSON cells are parsed by the script. Extra columns are ignored and optional columns may be
-missing. Files without a `task` or `trial_type` column, and files inside the output folder, are
-skipped.
-
-Several files for one participant ID:
-
-- the same session in two files (same `start_time_local`), for example an OSF file and an e-mailed
-  copy: the file with more rows is used, the other is listed as an identical or shorter copy;
-- different sessions under one ID: a non-debug session is preferred, then a complete one, then
-  the earliest; the others are listed as warnings.
-
-Everything the script skips or notices (duplicates, counters that do not match the event list,
-malformed JSON) is printed and listed under "Processing notes" in `results.md`.
-
 ## Output tables
 
 Empty cell = not available or not applicable.

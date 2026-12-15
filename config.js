@@ -52,7 +52,7 @@
     FEEDBACK_MIN_MS: 1500,      // practice feedback: Next is enabled after this
 
     // Saving (DataPipe, https://pipe.jspsych.org)
-    DATAPIPE_EXPERIMENT_ID: 'REPLACE_ME',
+    DATAPIPE_EXPERIMENT_ID: 'wwBdRhMDfwFW',
     SAVE_TIMEOUT_MS: 30000,     // one upload attempt is abandoned after this
     SAVE_RETRY_DELAY_MS: 1500,
 
