@@ -88,6 +88,8 @@
     maxPerQuadrant: 2,
     // levels drawn for the differences beyond the required medium ones
     extraLevels: ['easy', 'medium', 'hard'],
+    // the same for the practice pairs (easier: no hard differences)
+    practiceExtraLevels: ['easy'],
     // largest radius an enlarged object may reach (keeps it clickable)
     maxGrownRadius: 46,
     // smallest radius a shrunk object may reach
@@ -485,6 +487,7 @@
   function generatePair(setName, index0, params, cfg) {
     if (!SET_PREFIX[setName]) throw new Error('Unknown image set: ' + setName);
     var p = resolveParams(params, cfg);
+    if (setName === 'practice') p = Object.assign({}, p, { extraLevels: p.practiceExtraLevels });
     var seeds = resolveConfig(cfg).seeds;
     var pairSeed = hash(seeds[setName], index0);
     for (var attempt = 0; attempt < 500; attempt++) {

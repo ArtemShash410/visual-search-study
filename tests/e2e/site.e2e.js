@@ -476,6 +476,44 @@ describe('saving', { concurrency: 4 }, () => {
     assert.ok(!log.screens.includes('save_fallback'));
   });
 
+  test('DataPipe answers 202 "Data received" (queued on its side): counts as saved', async () => {
+    const queued = () => ({ status: 202, body: { error: null, message: 'Data received. The upload will be retried automatically.' } });
+    const { status, reqs, log } = await saveRun(queued);
+    assert.deepStrictEqual([status, reqs.length], ['queued', 1]);
+    assert.ok(!log.screens.includes('save_fallback'));
+    assert.match(log.endText, /have been saved/);
+  });
+
+  test('unknown answers without an error code are not taken as success', async () => {
+    const { status, reqs, log } = await saveRun(() => ({ status: 500, body: { message: 'Internal Server Error' } }));
+    assert.deepStrictEqual([status, reqs.length], ['failed', 2]);
+    assert.ok(log.screens.includes('save_fallback'));
+  });
+
+  test('"file exists" on the first try is a name clash, not a success', async () => {
+    const { status, reqs, log } = await saveRun(() => ({ status: 400, body: { error: 'FILE_EXISTS', message: 'A file with this name already exists' } }));
+    assert.deepStrictEqual([status, reqs.length], ['failed', 2]);
+    assert.ok(log.screens.includes('save_fallback'));
+  });
+
+  test('upload plugin missing on both CDNs: the task still runs, saving goes to the fallback', async () => {
+    const r = await withPage({ config: SAVE_CFG, blockPipePlugin: true }, async (page) => {
+      await page.goto(server.base + 'index.html?cell=2&pid=T02');
+      const log = await play(page, {});
+      return {
+        log,
+        status: await page.evaluate(() => VS.Experiment.state.saveStatus),
+        missing: await page.evaluate(() => window.VS_MISSING_LIBS),
+        n: page.vss.pipe.length,
+        csv: await finalCsv(page)
+      };
+    });
+    assert.deepStrictEqual([r.status, r.n], ['not_loaded', 0]);
+    assert.deepStrictEqual(r.missing, ['@jspsych-contrib/plugin-pipe@0.6.0/dist/index.browser.min.js']);
+    assert.ok(r.log.screens.includes('save_fallback'));
+    assert.ok(r.csv && r.csv.length > 1000, 'data captured for the download');
+  });
+
   test('experiment ID not set (REPLACE_ME): no request, fallback', async () => {
     const { status, reqs, log } = await saveRun(ok, { DATAPIPE_EXPERIMENT_ID: 'REPLACE_ME' });
     assert.deepStrictEqual([status, reqs.length], ['not_configured', 0]);
@@ -488,7 +526,7 @@ describe('saving', { concurrency: 4 }, () => {
 // ---------------------------------------------------------------------------
 
 describe('links and devices', { concurrency: 4 }, () => {
-  const INVALID = ['cell=9', 'cell=0', 'cell=', 'cell=1&cell=2', 'pid=Anna', 'pid=F01x', 'pid=abcdefgh', 'pid=Anna%20Smith',
+  const INVALID = ['cell=9', 'cell=0', 'cell=', 'cell=1&cell=2', 'pid=Anna', 'pid=F01x', 'pid=abcdefgh', 'pid=peter123', 'pid=a1b2c3d4', 'pid=23456789', 'pid=Anna%20Smith',
     'pid=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E', 'debug=2', 'debug=true', 'debug=0', 'debug='];
   for (const q of INVALID) {
     test(`invalid link ?${q} shows the error page`, async () => {
@@ -502,7 +540,7 @@ describe('links and devices', { concurrency: 4 }, () => {
     });
   }
 
-  for (const q of ['pid=F01', 'pid=ab123', 'pid=a1b2c3d4', 'cell=3&pid=XY999&utm=x']) {
+  for (const q of ['pid=F01', 'pid=ab123', 'pid=b2c3d4f5', 'cell=3&pid=XY999&utm=x']) {
     test(`valid link ?${q} starts`, async () => {
       await withPage({}, async (page) => {
         await page.goto(server.base + 'index.html?' + q);
@@ -521,7 +559,9 @@ describe('links and devices', { concurrency: 4 }, () => {
       const row = await page.evaluate(() => VS.jsPsych.data.get().values()[0]);
       assert.strictEqual(row.cell_source, 'random');
       assert.strictEqual(row.pid_source, 'generated');
-      assert.match(row.participant_id, /^(?=.*\d)[a-z0-9]{8}$/);
+      assert.match(row.participant_id, /^[bcdfghjkmnpqrstvwxz2-9]{8}$/);
+      assert.ok((row.participant_id.match(/[2-9]/g) || []).length >= 2 && (row.participant_id.match(/[a-z]/g) || []).length >= 2,
+        'generated ID has at least two digits and two letters');
       const c = CELLS[row.cell];
       assert.ok(c, 'cell 1-4');
       assert.deepStrictEqual([row.order, row.ai_set], [c.order, c.ai_set]);
@@ -531,6 +571,18 @@ describe('links and devices', { concurrency: 4 }, () => {
         return n;
       });
       assert.ok(Object.values(counts).every((v) => v > 850), 'all four cells are drawn ' + JSON.stringify(counts));
+      // Generated IDs: only consonants and 2-9, at least two of each, and accepted again as a link pid.
+      const bad = await page.evaluate(() => {
+        const out = [];
+        for (let i = 0; i < 2000; i++) {
+          const id = VS.Experiment.parseParams('').participant_id;
+          const ok = /^[bcdfghjkmnpqrstvwxz2-9]{8}$/.test(id) && (id.match(/[2-9]/g) || []).length >= 2 &&
+            (id.match(/[a-z]/g) || []).length >= 2 && VS.Experiment.parseParams('?pid=' + id).ok;
+          if (!ok) out.push(id);
+        }
+        return out;
+      });
+      assert.deepStrictEqual(bad, []);
     });
   });
 
@@ -598,6 +650,19 @@ describe('links and devices', { concurrency: 4 }, () => {
       await page.waitForSelector('#consent-agree', { timeout: 30000 });
       assert.strictEqual(page.vss.cdn.length, 8, 'css + 7 scripts');
       assert.ok(page.vss.cdn.every((u) => u.startsWith('https://cdn.jsdelivr.net/npm/')));
+    });
+  });
+
+  test('a block size the mark settings cannot fill names the problem on the start page', async () => {
+    await withPage({ config: { N_PAIRS_PER_BLOCK: 2 } }, async (page) => {
+      await page.goto(server.base + 'index.html?cell=1&pid=T01');
+      await page.waitForSelector('#vs-shell .vs-shell-error', { timeout: 15000 });
+      const text = await page.$eval('#vs-shell', (e) => e.innerText);
+      assert.ok(text.includes('Could not start the task.'), text);
+      assert.match(text, /Settings problem \(for the researcher\): config\.js: N_PAIRS_PER_BLOCK = 2 does not work/);
+      assert.match(text, /Block sizes that work: 1, 3, 4,/);
+      assert.ok(page.vss.errors.some((e) => e.includes('N_PAIRS_PER_BLOCK = 2')), 'also in the console');
+      assert.strictEqual(await page.$('#consent-agree'), null);
     });
   });
 

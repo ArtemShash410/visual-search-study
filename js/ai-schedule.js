@@ -21,12 +21,12 @@
   var DEFAULTS = {
     SEEDS: { A: 1101, B: 2202, practice: 3303, schedule: 4404 },
     POOL_SIZE: 12,
-    N_ERROR_FREE_AI_PAIRS: 2,
-    MAX_ERRORS_PER_PAIR: 2,
-    ERRORS_PER_12_PAIRS: 5,
-    N_MISS: null,
-    N_FALSE: null,
-    FALSE_MARK_MIN_DIST_PX: 80
+    LEAD_IN_PAIRS: 2,
+    MAX_UNMATCHED_PER_PAIR: 2,
+    UNMATCHED_PER_12_PAIRS: 5,
+    N_UNMARKED: null,
+    N_UNCHANGED_MARKS: null,
+    UNCHANGED_MARK_MIN_DIST_PX: 80
   };
   var HARD_MIN_DIST = 60;   // floor for marks on unchanged objects
   var MARK_MIN_GAP = 60;    // between any two marks
@@ -60,15 +60,16 @@
 
   function isInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
 
-  // n_miss = n_false = round(ERRORS_PER_12_PAIRS * n / 12), half rounded up,
-  // computed with integers only. N_MISS / N_FALSE override when set.
-  function errorCounts(n, cfg) {
+  // Unmarked differences and marks on unchanged objects per block, each
+  // round(UNMATCHED_PER_12_PAIRS * n / 12), half rounded up, computed with
+  // integers only. N_UNMARKED / N_UNCHANGED_MARKS override when set.
+  function unmatchedCounts(n, cfg) {
     var c = resolve(cfg);
-    var e = c.ERRORS_PER_12_PAIRS;
+    var e = c.UNMATCHED_PER_12_PAIRS;
     var formula = Math.floor((2 * e * n + 12) / 24);
     return {
-      n_miss: isInt(c.N_MISS) ? c.N_MISS : formula,
-      n_false: isInt(c.N_FALSE) ? c.N_FALSE : formula
+      n_unmarked: isInt(c.N_UNMARKED) ? c.N_UNMARKED : formula,
+      n_unchanged_marks: isInt(c.N_UNCHANGED_MARKS) ? c.N_UNCHANGED_MARKS : formula
     };
   }
 
@@ -77,23 +78,25 @@
     return dx * dx + dy * dy;
   }
 
-  // Splits the error slots over the eligible pairs: counts differ by at
-  // most one, and a pair with two slots gets one of each kind if possible.
-  function dealErrors(r, R, eligible, nMiss, nFalse, maxPer) {
-    var total = nMiss + nFalse;
+  // Splits the unmatched items (unmarked differences and marks on unchanged
+  // objects) over the eligible pairs: counts differ by at most one, and a
+  // pair with two items gets one of each kind if possible.
+  function assignUnmatched(r, R, eligible, nUnmarked, nUnchanged, maxPer) {
+    var total = nUnmarked + nUnchanged;
     var E = eligible.length;
     if (total > 0 && E === 0) {
-      throw new Error('Mark schedule: no eligible pairs for ' + total + ' errors (all pairs are error-free)');
+      throw new Error('Mark schedule: no eligible pairs for ' + total +
+        ' unmatched items (every pair is a lead-in pair)');
     }
     if (total > maxPer * E) {
-      throw new Error('Mark schedule: ' + total + ' errors do not fit into ' + E +
+      throw new Error('Mark schedule: ' + total + ' unmatched items do not fit into ' + E +
         ' eligible pairs with at most ' + maxPer + ' per pair');
     }
     var order = R.shuffle(r, eligible);
     var base = E ? Math.floor(total / E) : 0;
     var extra = E ? total % E : 0;
-    var left = { miss: nMiss, false: nFalse };
-    var toggle = 'miss';
+    var left = { unmarked: nUnmarked, unchanged: nUnchanged };
+    var toggle = 'unmarked';
     var plan = {};
     order.forEach(function (idx, pos) {
       var count = base + (pos < extra ? 1 : 0);
@@ -101,18 +104,18 @@
       for (var s = 0; s < count; s++) {
         var kind;
         var prev = kinds[kinds.length - 1];
-        var other = prev === 'miss' ? 'false' : 'miss';
+        var other = prev === 'unmarked' ? 'unchanged' : 'unmarked';
         if (prev && left[other] > 0) kind = other;
-        else if (left.miss > left.false) kind = 'miss';
-        else if (left.false > left.miss) kind = 'false';
-        else { kind = toggle; toggle = toggle === 'miss' ? 'false' : 'miss'; }
-        if (left[kind] <= 0) kind = kind === 'miss' ? 'false' : 'miss';
+        else if (left.unmarked > left.unchanged) kind = 'unmarked';
+        else if (left.unchanged > left.unmarked) kind = 'unchanged';
+        else { kind = toggle; toggle = toggle === 'unmarked' ? 'unchanged' : 'unmarked'; }
+        if (left[kind] <= 0) kind = kind === 'unmarked' ? 'unchanged' : 'unmarked';
         left[kind]--;
         kinds.push(kind);
       }
       plan[idx] = {
-        miss: kinds.filter(function (k) { return k === 'miss'; }).length,
-        false: kinds.filter(function (k) { return k === 'false'; }).length
+        unmarked: kinds.filter(function (k) { return k === 'unmarked'; }).length,
+        unchanged: kinds.filter(function (k) { return k === 'unchanged'; }).length
       };
     });
     return plan;
@@ -136,7 +139,7 @@
 
   // Marks on unchanged objects: larger objects first (seeded tie-break),
   // far from every true difference and from every other mark.
-  function chooseFalseMarks(r, R, pair, k, prefDist) {
+  function chooseUnchangedMarks(r, R, pair, k, prefDist) {
     if (k <= 0) return [];
     var changed = {};
     pair.diffs.forEach(function (d) { changed[d.obj_id] = true; });
@@ -171,14 +174,14 @@
     return chosen;
   }
 
-  function buildPairMarks(r, R, pair, pairIndex1, nMiss, nFalse, prefDist) {
-    var missed = chooseMissed(r, R, pair, nMiss);
-    var falseObjs = chooseFalseMarks(r, R, pair, nFalse, prefDist);
+  function buildPairMarks(r, R, pair, pairIndex1, nUnmarked, nUnchanged, prefDist) {
+    var missed = chooseMissed(r, R, pair, nUnmarked);
+    var unchangedObjs = chooseUnchangedMarks(r, R, pair, nUnchanged, prefDist);
     var raw = [];
     pair.diffs.forEach(function (d) {
       if (missed.indexOf(d.diff_id) < 0) raw.push({ x: d.x, y: d.y, is_correct: 1, diff_id: d.diff_id });
     });
-    falseObjs.forEach(function (o) { raw.push({ x: o.x, y: o.y, is_correct: 0, diff_id: null }); });
+    unchangedObjs.forEach(function (o) { raw.push({ x: o.x, y: o.y, is_correct: 0, diff_id: null }); });
     var marks = R.shuffle(r, raw).map(function (m, i) {
       return { mark_id: 'M' + (i + 1), x: m.x, y: m.y, is_correct: m.is_correct, diff_id: m.diff_id };
     });
@@ -189,23 +192,51 @@
       pair_index: pairIndex1,
       marks: marks,
       missed: missed,
-      n_errors: missed.length + falseObjs.length
+      n_unmatched: missed.length + unchangedObjs.length
     };
   }
 
-  function totalsOf(perPair, nPairs, nFalse) {
-    var t = { marks: 0, correct_marks: 0, false_marks: 0, missed: 0 };
+  function totalsOf(perPair) {
+    var t = { marks: 0, correct_marks: 0, unchanged_marks: 0, unmarked: 0 };
     var nDiffs = 0;
     perPair.forEach(function (pp) {
       t.marks += pp.marks.length;
-      pp.marks.forEach(function (m) { if (m.is_correct) t.correct_marks++; else t.false_marks++; });
-      t.missed += pp.missed.length;
+      pp.marks.forEach(function (m) { if (m.is_correct) t.correct_marks++; else t.unchanged_marks++; });
+      t.unmarked += pp.missed.length;
       nDiffs += pp.marks.filter(function (m) { return m.is_correct; }).length + pp.missed.length;
     });
-    t.wrong_decisions = t.missed + t.false_marks;
-    t.decisions = nDiffs + t.false_marks;
-    t.wrong_share = t.decisions ? t.wrong_decisions / t.decisions : 0;
+    t.unmatched = t.unmarked + t.unchanged_marks;
+    t.decisions = nDiffs + t.unchanged_marks;
+    t.unmatched_share = t.decisions ? t.unmatched / t.decisions : 0;
     return t;
+  }
+
+  // Number of unmatched items in a block of n pairs and how many fit.
+  function fits(n, c, cfg) {
+    var counts = unmatchedCounts(n, cfg);
+    var total = counts.n_unmarked + counts.n_unchanged_marks;
+    var eligible = n - Math.min(c.LEAD_IN_PAIRS, n);
+    return total === 0 || (eligible > 0 && total <= c.MAX_UNMATCHED_PER_PAIR * eligible);
+  }
+
+  /**
+   * Checks a block size against the mark settings before anything is
+   * built. Returns null when it works, otherwise a message that names the
+   * settings and the block sizes that do work.
+   */
+  function checkBlockSize(n, cfg) {
+    var c = resolve(cfg);
+    if (!(isInt(n) && n >= 1 && n <= c.POOL_SIZE)) {
+      return 'config.js: N_PAIRS_PER_BLOCK must be a whole number from 1 to POOL_SIZE (' + c.POOL_SIZE + '), not ' + n + '.';
+    }
+    if (fits(n, c, cfg)) return null;
+    var ok = [];
+    for (var k = 1; k <= c.POOL_SIZE; k++) if (fits(k, c, cfg)) ok.push(k);
+    var counts = unmatchedCounts(n, cfg);
+    return 'config.js: N_PAIRS_PER_BLOCK = ' + n + ' does not work with LEAD_IN_PAIRS = ' + c.LEAD_IN_PAIRS +
+      ' and MAX_UNMATCHED_PER_PAIR = ' + c.MAX_UNMATCHED_PER_PAIR + ' (' + counts.n_unmarked + ' + ' +
+      counts.n_unchanged_marks + ' unmatched items, ' + (n - Math.min(c.LEAD_IN_PAIRS, n)) +
+      ' pairs after the lead-in). Block sizes that work: ' + (ok.length ? ok.join(', ') : 'none') + '.';
   }
 
   var cache = {};
@@ -216,11 +247,11 @@
     if (!(isInt(n) && n >= 1 && n <= c.POOL_SIZE)) {
       throw new Error('getSchedule: n must be an integer from 1 to ' + c.POOL_SIZE);
     }
-    var counts = errorCounts(n, cfg);
+    var counts = unmatchedCounts(n, cfg);
     var key = null;
     if (!pairs) {
-      key = [setName, n, c.SEEDS.schedule, c.SEEDS[setName], counts.n_miss, counts.n_false,
-        c.N_ERROR_FREE_AI_PAIRS, c.MAX_ERRORS_PER_PAIR, c.FALSE_MARK_MIN_DIST_PX,
+      key = [setName, n, c.SEEDS.schedule, c.SEEDS[setName], counts.n_unmarked, counts.n_unchanged_marks,
+        c.LEAD_IN_PAIRS, c.MAX_UNMATCHED_PER_PAIR, c.UNCHANGED_MARK_MIN_DIST_PX,
         JSON.stringify(c._raw.STIM || {})].join('|');
       if (cache[key]) return JSON.parse(cache[key]);
       pairs = getStimuli().getPairs(setName, n, cfg);
@@ -230,26 +261,26 @@
 
     var R = rngApi();
     var r = R.mulberry32(R.hash(c.SEEDS.schedule, SET_ID[setName], n));
-    var errFree = Math.min(c.N_ERROR_FREE_AI_PAIRS, n);
+    var leadIn = Math.min(c.LEAD_IN_PAIRS, n);
     var eligible = [];
-    for (var i = errFree; i < n; i++) eligible.push(i);
-    var plan = dealErrors(r, R, eligible, counts.n_miss, counts.n_false, c.MAX_ERRORS_PER_PAIR);
+    for (var i = leadIn; i < n; i++) eligible.push(i);
+    var plan = assignUnmatched(r, R, eligible, counts.n_unmarked, counts.n_unchanged_marks, c.MAX_UNMATCHED_PER_PAIR);
 
     var perPair = pairs.map(function (pair, idx) {
-      var p = plan[idx] || { miss: 0, false: 0 };
+      var p = plan[idx] || { unmarked: 0, unchanged: 0 };
       // a separate stream per pair, so one pair's choices do not shift another's
       var pr = R.mulberry32(R.hash(c.SEEDS.schedule, SET_ID[setName], n, idx + 1));
-      return buildPairMarks(pr, R, pair, idx + 1, p.miss, p.false, c.FALSE_MARK_MIN_DIST_PX);
+      return buildPairMarks(pr, R, pair, idx + 1, p.unmarked, p.unchanged, c.UNCHANGED_MARK_MIN_DIST_PX);
     });
 
     var schedule = {
       set: setName,
       n_pairs: n,
-      n_miss: counts.n_miss,
-      n_false: counts.n_false,
-      error_free_pairs: errFree,
+      n_unmarked: counts.n_unmarked,
+      n_unchanged_marks: counts.n_unchanged_marks,
+      lead_in_pairs: leadIn,
       per_pair: perPair,
-      totals: totalsOf(perPair, n, counts.n_false)
+      totals: totalsOf(perPair)
     };
     if (key) cache[key] = JSON.stringify(schedule);
     return schedule;
@@ -262,15 +293,15 @@
     if (!pairs) pairs = getStimuli().getPairs('practice', undefined, cfg);
     var pair = pairs[1] || pairs[0];
     var r = R.mulberry32(R.hash(c.SEEDS.schedule, SET_ID.practice, 0));
-    var pp = buildPairMarks(r, R, pair, pair.pair_number, 0, 0, c.FALSE_MARK_MIN_DIST_PX);
+    var pp = buildPairMarks(r, R, pair, pair.pair_number, 0, 0, c.UNCHANGED_MARK_MIN_DIST_PX);
     return {
       set: 'practice',
       n_pairs: 1,
-      n_miss: 0,
-      n_false: 0,
-      error_free_pairs: 1,
+      n_unmarked: 0,
+      n_unchanged_marks: 0,
+      lead_in_pairs: 1,
       per_pair: [pp],
-      totals: totalsOf([pp], 1, 0)
+      totals: totalsOf([pp])
     };
   }
 
@@ -286,11 +317,13 @@
       return { ok: false, errors: errors };
     }
     if (schedule.set === 'A' || schedule.set === 'B') {
-      var counts = errorCounts(n, cfg);
-      if (schedule.n_miss !== counts.n_miss || schedule.n_false !== counts.n_false) err('error counts differ from settings');
+      var counts = unmatchedCounts(n, cfg);
+      if (schedule.n_unmarked !== counts.n_unmarked || schedule.n_unchanged_marks !== counts.n_unchanged_marks) {
+        err('counts differ from settings');
+      }
     }
-    var totMiss = 0, totFalse = 0;
-    var errFree = schedule.error_free_pairs;
+    var totUnmarked = 0, totUnchanged = 0;
+    var leadIn = schedule.lead_in_pairs;
     pp.forEach(function (entry, idx) {
       var pair = pairs[idx];
       var tag = entry.pair_id + ': ';
@@ -303,7 +336,7 @@
       var diffById = {};
       pair.diffs.forEach(function (d) { diffById[d.diff_id] = d; });
       var covered = {};
-      var nFalse = 0;
+      var nUnchanged = 0;
       var changed = {};
       pair.diffs.forEach(function (d) { changed[d.obj_id] = true; });
       marks.forEach(function (m) {
@@ -315,7 +348,7 @@
           if (covered[d.diff_id]) err(tag + d.diff_id + ' has two marks');
           covered[d.diff_id] = true;
         } else if (m.is_correct === 0) {
-          nFalse++;
+          nUnchanged++;
           if (m.diff_id !== null) err(tag + m.mark_id + ' unchanged-object mark must have diff_id null');
           var obj = pair.current.filter(function (o) { return o.x === m.x && o.y === m.y && !changed[o.id]; })[0];
           if (!obj) err(tag + m.mark_id + ' is not on an unchanged object');
@@ -343,20 +376,21 @@
       pair.diffs.forEach(function (d) {
         if (!covered[d.diff_id] && missed.indexOf(d.diff_id) < 0) err(tag + d.diff_id + ' neither marked nor listed as unmarked');
       });
-      var nErr = missed.length + nFalse;
-      if (entry.n_errors !== nErr) err(tag + 'n_errors mismatch');
-      if (nErr > c.MAX_ERRORS_PER_PAIR) err(tag + nErr + ' errors (max ' + c.MAX_ERRORS_PER_PAIR + ')');
-      if (idx < errFree && nErr !== 0) err(tag + 'should be error-free');
-      totMiss += missed.length;
-      totFalse += nFalse;
+      var nUnmatched = missed.length + nUnchanged;
+      if (entry.n_unmatched !== nUnmatched) err(tag + 'n_unmatched mismatch');
+      if (nUnmatched > c.MAX_UNMATCHED_PER_PAIR) err(tag + nUnmatched + ' unmatched items (max ' + c.MAX_UNMATCHED_PER_PAIR + ')');
+      if (idx < leadIn && nUnmatched !== 0) err(tag + 'lead-in pair has unmatched items');
+      totUnmarked += missed.length;
+      totUnchanged += nUnchanged;
     });
-    if (totMiss !== schedule.n_miss) err('unmarked total ' + totMiss + ' != ' + schedule.n_miss);
-    if (totFalse !== schedule.n_false) err('unchanged-object marks total ' + totFalse + ' != ' + schedule.n_false);
+    if (totUnmarked !== schedule.n_unmarked) err('unmarked total ' + totUnmarked + ' != ' + schedule.n_unmarked);
+    if (totUnchanged !== schedule.n_unchanged_marks) err('unchanged-object marks total ' + totUnchanged + ' != ' + schedule.n_unchanged_marks);
     return { ok: errors.length === 0, errors: errors };
   }
 
   return {
-    errorCounts: errorCounts,
+    unmatchedCounts: unmatchedCounts,
+    checkBlockSize: checkBlockSize,
     getSchedule: getSchedule,
     practiceSchedule: practiceSchedule,
     validate: validate

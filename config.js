@@ -35,13 +35,17 @@
     POOL_SIZE: 12,              // pairs generated per set (A, B); the first N are used
     N_PRACTICE_PAIRS: 2,        // practice[0] on your own, practice[1] with assistant marks
 
-    // Assistant mark schedule
-    N_ERROR_FREE_AI_PAIRS: 2,
-    MAX_ERRORS_PER_PAIR: 2,
-    ERRORS_PER_12_PAIRS: 5,     // per kind: round(5 * n / 12), Math.round semantics
-    N_MISS: null,               // null = use the formula, integer = override
-    N_FALSE: null,              // null = use the formula, integer = override
-    FALSE_MARK_MIN_DIST_PX: 80, // preferred distance from any true difference (floor 60)
+    // Assistant mark schedule. "Unmatched" items are differences without a
+    // mark and marks on objects that do not change; they go into the pairs
+    // after the lead-in pairs. With these values N_PAIRS_PER_BLOCK must be
+    // at least 3 (with 2 there is no room for them; with 1 there are none).
+    // The task checks the settings when it starts and names any problem.
+    LEAD_IN_PAIRS: 2,             // first pairs of the assisted block: every difference marked, nothing else
+    MAX_UNMATCHED_PER_PAIR: 2,
+    UNMATCHED_PER_12_PAIRS: 5,    // per kind: round(5 * n / 12), Math.round semantics
+    N_UNMARKED: null,             // null = use the formula, integer = override
+    N_UNCHANGED_MARKS: null,      // null = use the formula, integer = override
+    UNCHANGED_MARK_MIN_DIST_PX: 80, // preferred distance from any difference (floor 60)
 
     // Timing
     INTER_PAIR_MS: 800,
@@ -83,9 +87,11 @@
       if (Object.prototype.hasOwnProperty.call(profile, key)) cfg[key] = profile[key];
     }
     cfg.DEBUG = false; // set by js/experiment.js
+    // Settings problems are reported on the start page (js/experiment.js).
     var n = cfg.N_PAIRS_PER_BLOCK;
     if (!(n >= 1 && n <= cfg.POOL_SIZE && Math.floor(n) === n)) {
-      throw new Error('config.js: N_PAIRS_PER_BLOCK must be an integer from 1 to POOL_SIZE');
+      cfg.CONFIG_ERROR = 'config.js: N_PAIRS_PER_BLOCK must be a whole number from 1 to POOL_SIZE (' +
+        cfg.POOL_SIZE + '), not ' + n + '.';
     }
     return cfg;
   }

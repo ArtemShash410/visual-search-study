@@ -12,11 +12,12 @@ Two Python scripts:
 Python 3.9 or newer.
 
 ```bash
-python -m pip install pandas numpy scipy
-python -m pip install statsmodels   # optional, only used for the mixed-effects model (n >= 10)
+python -m pip install -r analysis/requirements.txt
 ```
 
-or `python -m pip install -r analysis/requirements.txt`.
+This installs pandas >= 1.5, numpy >= 1.23, scipy >= 1.9 and statsmodels >= 0.13. statsmodels is
+optional (only used for the mixed-effects model, n >= 10); without the file use
+`python -m pip install "pandas>=1.5" "numpy>=1.23" "scipy>=1.9"`.
 
 ## Try it on simulated data
 
@@ -41,8 +42,7 @@ With edge cases, the last participants are: one incomplete session (stops during
 fails two attention checks, one who reports imaging experience and no normal vision, and (with
 `--n` of 10 or more) one who rushes through the pairs. Participant 2 fails one attention check
 (still included). Two extra files are written: a second copy of participant 1's file and a
-debug-mode session (`T01`). The simulated task load ratings are on average slightly higher in the
-assisted block, with noise; the numbers are made up and only test the pipeline.
+debug-mode session (`T01`). All numbers are made up and only test the pipeline.
 
 The files match jsPsych's `csv()` output exactly: header = all keys in order of first appearance,
 every cell in double quotes, CRLF line ends, JSON for lists and objects.
@@ -112,21 +112,27 @@ Empty cell = not available or not applicable.
 | `image_set` | A or B |
 | `tlx_md`, `tlx_pd`, `tlx_td`, `tlx_pf`, `tlx_ef`, `tlx_fr` | task load (NASA-TLX) subscales: mental demand, physical demand, temporal demand, performance (0 = perfect, 100 = poor), effort, frustration; 0-100 in steps of 5 |
 | `tlx_raw` | mean of the six subscales, rounded half up to 1 decimal |
-| `hits` | differences found: free clicks on a difference plus accepted assistant marks on a difference |
+| `hits` | differences found: free clicks within the hit radius of a difference plus accepted marks with `mark_correct` = 1 |
 | `total_diffs` | differences shown (4 per pair) |
 | `misses` | `total_diffs - hits` |
-| `false_alarms` | free clicks away from any difference plus accepted marks on unchanged objects |
+| `false_alarms` | free clicks outside the hit radius of every difference plus accepted marks with `mark_correct` = 0 |
 | `mean_time_per_pair_s` | mean pair duration, seconds |
 | `timeouts` | pairs ended by the timer |
-| `false_marks_rejected` | assistant marks on unchanged objects that were rejected |
-| `false_marks_total` | assistant marks on unchanged objects shown |
-| `ai_missed_found` | unmarked differences (no assistant mark) that were found |
-| `ai_missed_total` | unmarked differences shown |
-| `correct_marks_rejected` | assistant marks on real differences that were rejected |
+| `false_marks_rejected` | rejected marks with `mark_correct` = 0 |
+| `false_marks_total` | marks with `mark_correct` = 0 |
+| `ai_missed_found` | found differences listed in the pair's `missed_ids` (differences shown without a mark) |
+| `ai_missed_total` | differences listed in `missed_ids` |
+| `correct_marks_rejected` | rejected marks with `mark_correct` = 1 |
 | `pct_time_on_marks` | mean over pairs of (time of the last accept/reject) / (pair duration) x 100; a pair without any decision counts as 0 |
 
 The last six columns are filled for the AI-assisted block only. All counts are recomputed from the
 event lists; the counters stored by the task are only used to cross-check.
+
+Data quality counters (raw files only, not in the tables): the `block_summary` row of each block
+has `fullscreen_exits` and `focus_losses` (window blur count) for that block's start screen and
+pair screens; leaving full screen or the window during the task load questionnaire, the attention
+check or the break is not counted there. `fullscreen_exits_total` and `focus_losses_total` (on the
+`block_summary` and `session_end` rows) count from the consent screen to that point of the session.
 
 ### `clicklog.csv` (one row per event in the two main blocks)
 
@@ -137,9 +143,9 @@ mark_id, mark_correct, diff_id, outcome`
   `x`, `y`: logical image coordinates (480 x 360). For mark events `x`, `y` is the mark centre.
 - `event`: `pair_onset`, `click_free`, `mark_open`, `mark_accept`, `mark_reject`,
   `click_decided_mark`, `repeat`, `pair_done` (Done button), `pair_timeout` (timer).
-- `mark_correct`: 1 = mark on a real difference, 0 = mark on an unchanged object.
-- `outcome`: `hit`, `false_alarm`, `correct_rejection` (mark on an unchanged object rejected),
-  `correct_mark_rejected`, or `none`.
+- `mark_correct`: 1 if the mark is on a difference (its `diff_id` is set), otherwise 0.
+- `outcome`: `hit`, `false_alarm`, `correct_rejection` (a mark with `mark_correct` = 0 was
+  rejected), `correct_mark_rejected` (a mark with `mark_correct` = 1 was rejected), or `none`.
 
 ### `results.md`
 
@@ -148,8 +154,9 @@ mark_id, mark_correct, diff_id, outcome`
    `tlx_raw`(unassisted); Shapiro-Wilk on d, two-tailed paired t-test (alpha .05), Wilcoxon
    signed-rank test, mean d with 95% CI and Cohen's dz = mean(d) / SD(d). With fewer than 3
    participants only descriptives are given, with the reason.
-3. Order check: d by block order; Welch t-test and Mann-Whitney U when both groups have at least 2
-   participants, otherwise descriptives.
+3. Order check: d by block order; Student t-test with pooled variance (equal to the condition x
+   order interaction of the 2 x 2 mixed ANOVA, F = t squared), Welch t-test for reference and
+   Mann-Whitney U when both groups have at least 2 participants, otherwise descriptives.
 4. Subscales: means per condition and change; paired t-tests with Holm correction when n >= 3.
 5. Behaviour per condition, including the assisted-block measures above.
 6. Trust: per-participant list, plus Spearman correlations with the assisted-block measures when

@@ -51,8 +51,8 @@ test('fixed settings from the study design', () => {
   assert.strictEqual(CONFIG.MIN_WINDOW_WIDTH, 1000);
   assert.strictEqual(CONFIG.POOL_SIZE, 12);
   assert.strictEqual(CONFIG.N_PRACTICE_PAIRS, 2);
-  assert.strictEqual(CONFIG.N_ERROR_FREE_AI_PAIRS, 2);
-  assert.strictEqual(CONFIG.MAX_ERRORS_PER_PAIR, 2);
+  assert.strictEqual(CONFIG.LEAD_IN_PAIRS, 2);
+  assert.strictEqual(CONFIG.MAX_UNMATCHED_PER_PAIR, 2);
   assert.strictEqual(CONFIG.DEBUG_PAIR_TIME_LIMIT_S, 10);
   assert.deepStrictEqual(CONFIG.SEEDS, { A: 1101, B: 2202, practice: 3303, schedule: 4404 });
   assert.strictEqual(CONFIG.DEBUG, false);
@@ -70,6 +70,8 @@ test('information letter: required elements, duration from the profile', () => {
   assert.match(t, /voluntary/i);
   assert.ok(t.includes('stop at any time without giving a reason'));
   assert.ok(t.includes('do not store your name'));
+  assert.ok(t.includes('We do not store your IP address.'), 'IP sentence makes no claim about other services');
+  assert.ok(!/but not your IP/.test(t));
   assert.ok(t.includes('private research account'));
   assert.match(t, /risk is minimal/i);
   assert.match(t, /mildly tiring/);
@@ -105,6 +107,12 @@ test('quiz: 3 questions, each with exactly one correct option', () => {
   assert.strictEqual(qs[0].options[qs[0].correct].label, '4');
   assert.match(qs[1].options[qs[1].correct].label, /right image/);
   assert.match(qs[2].options[qs[2].correct].label, /Accept or reject each one/);
+  // The correct option must not stand out as the longest one.
+  for (const q of qs) {
+    const lens = q.options.map((o) => o.label.length);
+    assert.ok(lens.filter((l, i) => i !== q.correct).some((l) => l >= lens[q.correct]),
+      q.name + ': the correct option is the longest ' + JSON.stringify(lens));
+  }
 });
 
 test('task screen labels', () => {

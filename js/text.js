@@ -39,6 +39,7 @@
     invalidLink: 'This link is not valid. Please ask the researcher for a new link.',
     startError: 'Could not start the task. Please reload the page. ' +
       'If this keeps happening, please contact the researcher.',
+    settingsProblem: 'Settings problem (for the researcher):',
 
     device: {
       title: 'Please use a laptop or desktop computer',
@@ -81,8 +82,8 @@
           '<h2>Your data</h2>' +
           '<p>We do not store your name or e-mail address. Your answers ' +
           'are stored under a code. They are kept on a private research ' +
-          'account. We record your browser type and screen size, but not ' +
-          'your IP address.</p>' +
+          'account. We record your browser type and screen size. ' +
+          'We do not store your IP address.</p>' +
           '<h2>Risks</h2>' +
           '<p>The risk is minimal. The task may be mildly tiring.</p>' +
           '<h2>Questions?</h2>' +
@@ -225,10 +226,12 @@
           name: 'q3',
           text: 'What should you do with the assistant\'s circles?',
           options: [
-            { value: 'a', label: 'Accept all of them' },
+            { value: 'a', label: 'Accept all of them, then press Done ' +
+              'without looking for anything else' },
             { value: 'b', label: 'Accept or reject each one, and look ' +
               'for differences it did not mark' },
-            { value: 'c', label: 'Ignore them' }
+            { value: 'c', label: 'Ignore them, and look for all four ' +
+              'differences without the assistant' }
           ],
           correct: 1
         }
@@ -286,7 +289,7 @@
       feedback_found: 'You found {f} of {d} differences.',
       feedback_legend: 'Green circle: found. Red dashed circle: missed. ' +
         'Orange cross: a click on no difference.',
-      feedback_false_mark: 'no change',
+      feedback_unchanged_mark: 'no change',
       missed: 'missed',
       next: 'Next'
     },

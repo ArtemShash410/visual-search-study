@@ -80,7 +80,10 @@ part.
    offered the download instead).
 5. In DataPipe **enable data collection** for the experiment.
 6. Commit and push, then do one complete test run *without* `?debug=1` and check that a file
-   appears in the OSF project.
+   appears in the OSF project. The task counts an upload as saved only when DataPipe answers
+   with its success message (or "Data received", when DataPipe queues the upload itself); any
+   other answer leads to the download page. If the test run ends on the download page, check
+   the experiment ID and that data collection is enabled.
 
 Each session is saved once, at the end, as `<participant_id>_<UTC time>.csv`. If the upload
 does not work, the participant sees **Download my data** and **Copy my data** buttons with a
@@ -103,8 +106,10 @@ Send each person one link. `cell` sets the block order and image set (cells 1-4 
 
 For a fork or another repository name use `https://<user>.github.io/<repo>/?cell=N&pid=F0N`.
 Without `cell` a cell is drawn at random (recorded as `cell_source = random`); without `pid` a
-random 8-character code is generated. Links with an invalid `cell`, `pid` or `debug` value show
-an error page.
+random 8-character code is generated from consonants and the digits 2-9 (at least two of each,
+for example `k7r4mzq2`), so it can never spell a name. A `pid` in the link must be either one or
+two letters plus two or three digits (`F01`) or such an 8-character code. Links with an invalid
+`cell`, `pid` or `debug` value show an error page.
 
 ## Analysis
 
@@ -115,7 +120,7 @@ an error page.
 2. Install the Python packages and run the analysis:
 
    ```bash
-   python -m pip install pandas numpy scipy      # statsmodels optional
+   python -m pip install -r analysis/requirements.txt   # pandas>=1.5, numpy>=1.23, scipy>=1.9 (+ optional statsmodels)
    python analysis/analyze.py data/raw/ --out data/processed/
    ```
 

@@ -438,7 +438,8 @@ test('assistant marks do not cover the objects (screenshots for review)', async 
 
 /**
  * Opens the popup of every mark (each from a closed state: the previous one
- * is decided first) and returns where it was drawn relative to the marks.
+ * is decided first), clicking 38 px off the mark centre (inside the 40 px
+ * click zone), and returns where the popup was drawn relative to the marks.
  */
 async function popupSurvey() {
   const out = [];
@@ -451,23 +452,30 @@ async function popupSurvey() {
       try {
         const box = await page.locator('#vs-img-current').boundingBox();
         const s = box.width / 480;
+        const scrolls = await page.evaluate(() => document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth);
         for (const m of marks) {
-          await click(page, m.x, m.y);
+          const ox = Math.min(479, m.x + 27);
+          const oy = Math.min(359, m.y + 26);
+          await click(page, ox, oy);
           assert.strictEqual(await page.getAttribute('#vs-popup', 'data-mark-id'), m.mark_id);
           const p = await page.locator('#vs-popup').boundingBox();
-          const gap = (q) => {
+          // < 0: the popup reaches into the circle of radius r around q
+          const gap = (q, r) => {
             const cx = box.x + q.x * s;
             const cy = box.y + q.y * s;
             const nx = Math.max(p.x, Math.min(cx, p.x + p.width));
             const ny = Math.max(p.y, Math.min(cy, p.y + p.height));
-            return Math.hypot(nx - cx, ny - cy) - 28 * s;   // < 0: the popup overlaps the circle
+            return Math.hypot(nx - cx, ny - cy) - r * s;
           };
+          const cx = box.x + ox * s;
+          const cy = box.y + oy * s;
           out.push({
             where: `${vw}x${vh} ${set === 'practice' ? 'P' : set}0${i} ${m.mark_id}`,
-            ownGap: gap(m),
-            inside: p.x >= box.x - 1 && p.y >= box.y - 1 && p.x + p.width <= box.x + box.width + 1 && p.y + p.height <= box.y + box.height + 1,
-            hides: marks.filter((q) => q !== m && gap(q) < 0)
-              .map((q) => `${q.mark_id} (${Math.round(-gap(q) / s)} of 28 px${gap(q) <= -28 * s ? ', centre hidden' : ''})`)
+            ownGap: gap(m, 40),
+            underClick: cx >= p.x && cx <= p.x + p.width && cy >= p.y && cy <= p.y + p.height,
+            inWindow: !scrolls && p.x >= 0 && p.y >= 0 && p.x + p.width <= vw && p.y + p.height <= vh,
+            hides: marks.filter((q) => q !== m && gap(q, 40) < 0)
+              .map((q) => `${q.mark_id} (${Math.round(-gap(q, 40) / s)} px into its 40 px click zone${gap(q, 28) < 0 ? ', ring covered' : ''})`)
           });
           await page.click('#vs-accept');
         }
@@ -481,12 +489,81 @@ async function popupSurvey() {
 
 let survey = null;
 
-test('the Accept/Reject popup stays inside the image and never covers its own mark', async () => {
+test('the Accept/Reject popup stays in the window, off its own mark and away from the click that opened it', async () => {
   survey = survey || await popupSurvey();
-  assert.deepStrictEqual(survey.filter((r) => r.ownGap < 0 || !r.inside).map((r) => r.where), []);
+  assert.deepStrictEqual(survey.filter((r) => r.ownGap < 0 || r.underClick || !r.inWindow).map((r) => r.where), []);
 });
 
 test('an open popup does not cover another assistant mark (a click there would hit the popup)', async () => {
   survey = survey || await popupSurvey();
   assert.deepStrictEqual(survey.filter((r) => r.hides.length).map((r) => `${r.where} covers ${r.hides.join(',')}`), []);
+});
+
+test('a click aimed at another mark while a popup is open opens that mark and decides nothing', async () => {
+  // Case found in testing: pair A04 at 1000 x 640, M3 open, click on the top of M4.
+  const { context, page } = await open('?set=A&i=4&mode=ai&n=4&limit=60', { width: 1000, height: 640 });
+  try {
+    const marks = Sched.getSchedule('A', 4).per_pair[3].marks;
+    const m3 = marks.find((m) => m.mark_id === 'M3');
+    const m4 = marks.find((m) => m.mark_id === 'M4');
+    await click(page, m3.x, m3.y);
+    assert.strictEqual(await page.getAttribute('#vs-popup', 'data-mark-id'), 'M3');
+    await click(page, m4.x, m4.y - 12);
+    assert.strictEqual(await page.getAttribute('#vs-popup', 'data-mark-id'), 'M4', 'the click opened M4');
+    assert.deepStrictEqual([await stateOf(page, 'M3'), await stateOf(page, 'M4')], ['undecided', 'undecided']);
+    // Every point of every other mark's click zone is outside the popup.
+    for (const open of marks) {
+      await click(page, open.x, open.y);
+      const hit = await page.evaluate(({ others, tol }) => {
+        const svg = document.querySelector('#vs-img-current').getBoundingClientRect();
+        const s = svg.width / 480;
+        const out = [];
+        for (const q of others) {
+          for (let a = 0; a < 360; a += 10) {
+            for (const r of [0, tol / 2, tol]) {
+              const x = svg.left + (q.x + r * Math.cos(a * Math.PI / 180)) * s;
+              const y = svg.top + (q.y + r * Math.sin(a * Math.PI / 180)) * s;
+              const el = document.elementFromPoint(x, y);
+              if (el && el.closest('#vs-popup')) out.push(q.mark_id + '@' + a + '/' + r);
+            }
+          }
+        }
+        return out;
+      }, { others: marks.filter((q) => q !== open), tol: 40 });
+      assert.deepStrictEqual(hit, [], `popup of ${open.mark_id} covers points of other marks`);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('double click on Accept or Reject logs one decision and no extra click', async () => {
+  const { context, page } = await open('?set=A&i=3&mode=ai&n=4&limit=40');
+  try {
+    const sched = Sched.getSchedule('A', 4).per_pair[2];
+    const [a, b] = sched.marks;
+    await click(page, a.x, a.y);
+    await page.dblclick('#vs-accept');
+    await click(page, b.x, b.y);
+    await page.dblclick('#vs-reject');
+    // A deliberate click elsewhere right after a decision still counts.
+    const c = sched.marks[2];
+    await click(page, c.x, c.y);
+    await page.click('#vs-reject');
+    await click(page, 6, 6);
+    for (const m of sched.marks.slice(3)) {
+      await click(page, m.x, m.y);
+      await page.click('#vs-accept');
+    }
+    await page.click('#vs-done');
+    const d = await result(page);
+    commonChecks(d);
+    const names = d.events.map((e) => e.event);
+    assert.deepStrictEqual(names.slice(0, 5), ['pair_onset', 'mark_open', 'mark_accept', 'mark_open', 'mark_reject'],
+      JSON.stringify(d.events.slice(0, 8)));
+    assert.deepStrictEqual(d.events.filter((e) => e.event === 'click_free').map((e) => [e.x, e.y, e.outcome]), [[6, 6, 'false_alarm']],
+      'only the deliberate click is logged');
+  } finally {
+    await context.close();
+  }
 });

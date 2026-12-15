@@ -19,7 +19,9 @@
   /*
    * Loads jsPsych and its plugins (pinned versions) one after another,
    * first from unpkg and, if that fails, from jsDelivr. Then loads the
-   * local files and starts the task.
+   * local files and starts the task. The upload plugin (plugin-pipe) is
+   * only needed at the very end: if it cannot be loaded the task still
+   * runs, and the save step offers the download instead.
    */
   (function () {
     'use strict';
@@ -34,6 +36,7 @@
       '@jspsych/plugin-call-function@2.1.0/dist/index.browser.min.js',
       '@jspsych-contrib/plugin-pipe@0.6.0/dist/index.browser.min.js'
     ];
+    var OPTIONAL = { '@jspsych-contrib/plugin-pipe@0.6.0/dist/index.browser.min.js': true };
     var LOCAL = [
       'config.js',
       'js/stimuli.js',
@@ -103,7 +106,12 @@
 
     function loadAll(k) {
       if (k < LIBS.length) {
-        loadFromCdn(LIBS[k], function () { loadAll(k + 1); }, fail);
+        var next = function () { loadAll(k + 1); };
+        var missing = OPTIONAL[LIBS[k]] ? function () {
+          window.VS_MISSING_LIBS = (window.VS_MISSING_LIBS || []).concat([LIBS[k]]);
+          next();
+        } : fail;
+        loadFromCdn(LIBS[k], next, missing);
         return;
       }
       var j = k - LIBS.length;

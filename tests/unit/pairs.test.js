@@ -213,3 +213,11 @@ test('analysis fixture (analysis/fixtures/truth.json) matches the generator', ()
   // export-truth.js --check exits 1 if the committed fixture is out of date.
   execFileSync(process.execPath, [path.join(ROOT, 'tests', 'export-truth.js'), '--check'], { stdio: 'pipe' });
 });
+
+test('practice pairs are easier: no hard differences, at least one easy one', () => {
+  for (const p of POOLS.practice) {
+    const levels = p.diffs.map((d) => d.difficulty);
+    assert.ok(!levels.includes('hard'), p.pair_id + ' ' + levels);
+    assert.ok(levels.includes('easy'), p.pair_id + ' ' + levels);
+  }
+});

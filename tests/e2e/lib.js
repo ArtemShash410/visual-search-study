@@ -104,7 +104,8 @@ function vendorFile(urlPath) {
  *   viewport, context (extra context options),
  *   config: object merged into window.CONFIG after config.js runs,
  *   pipe: (n, body) => 'abort' | 'hang' | { status, body }  (DataPipe mock; default success),
- *   blockUnpkg / blockCdn: simulate CDN failures.
+ *   blockUnpkg / blockCdn: simulate CDN failures; blockPipePlugin: only the
+ *   upload plugin fails on both CDNs.
  */
 async function newPage(browser, server, opts = {}) {
   const context = await browser.newContext(Object.assign({
@@ -124,6 +125,7 @@ async function newPage(browser, server, opts = {}) {
   const cdn = (prefix) => async (route) => {
     const url = route.request().url();
     if (opts.blockCdn || (opts.blockUnpkg && prefix.includes('unpkg'))) return route.abort();
+    if (opts.blockPipePlugin && url.includes('plugin-pipe')) return route.abort();
     rec.cdn.push(url);
     if (!VENDOR) return route.continue();
     const file = vendorFile(url.slice(prefix.length).split('?')[0]);

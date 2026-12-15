@@ -314,6 +314,34 @@ class PipelineChecks:
         for k in TLX:
             self.assertIn(f"(tlx_{k})", self.report)
         self.assertIn("p (Holm)", self.report)
+        self.check_order_test(both, inc)
+
+    def check_order_test(self, both, inc):
+        """Order check: pooled-variance t-test on d (= condition x order interaction)."""
+        from scipy import stats
+        order = {p["participant_id"]: p["order"] for p in self.participants}
+        groups = {"unassisted_first": [], "ai_first": []}
+        for pid in sorted(both):
+            v = both[pid]
+            if pid in inc and len(v) == 2:
+                groups[order[pid]].append(float(v["ai_assisted"]) - float(v["unassisted"]))
+        g1, g2 = groups["unassisted_first"], groups["ai_first"]
+        if min(len(g1), len(g2)) < 2:
+            self.assertIn("Descriptive only: each order group", self.report)
+            return
+        t, p = stats.ttest_ind(g1, g2, equal_var=True)
+        m = re.search(r"Student t-test \(pooled variance, df = (\d+)\): t = (-?[\d.]+), p ([=<]) ([\d.]+); "
+                      r"equals the condition x order interaction, F\(1, (\d+)\) = ([\d.]+)", self.report)
+        self.assertIsNotNone(m, "pooled t-test line")
+        self.assertEqual(int(m.group(1)), len(g1) + len(g2) - 2)
+        self.assertAlmostEqual(float(m.group(2)), t, delta=0.0006)
+        if m.group(3) == "=":
+            self.assertAlmostEqual(float(m.group(4)), p, delta=0.0006)
+        self.assertAlmostEqual(float(m.group(6)), t * t, delta=0.01)
+        tw, _ = stats.ttest_ind(g1, g2, equal_var=False)
+        m = re.search(r"- Welch t-test: t = (-?[\d.]+)", self.report)
+        self.assertIsNotNone(m, "Welch line")
+        self.assertAlmostEqual(float(m.group(1)), tw, delta=0.0006)
 
 
 def simulated(n: int, seed: int = 1, extra: list[str] | None = None):

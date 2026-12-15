@@ -924,26 +924,26 @@
       {
        "diff_id": "D2",
        "type": "size",
-       "x": 261,
-       "y": 234,
-       "difficulty": "medium",
-       "difficulty_score": 0.61
+       "x": 321,
+       "y": 74,
+       "difficulty": "easy",
+       "difficulty_score": 0.13
       },
       {
        "diff_id": "D3",
        "type": "removed",
-       "x": 412,
-       "y": 197,
+       "x": 91,
+       "y": 124,
        "difficulty": "medium",
-       "difficulty_score": 0.39
+       "difficulty_score": 0.55
       },
       {
        "diff_id": "D4",
        "type": "removed",
-       "x": 189,
-       "y": 75,
-       "difficulty": "hard",
-       "difficulty_score": 1
+       "x": 310,
+       "y": 196,
+       "difficulty": "easy",
+       "difficulty_score": 0
       }
      ]
     },
@@ -952,35 +952,35 @@
      "diffs": [
       {
        "diff_id": "D1",
-       "type": "added",
-       "x": 391,
-       "y": 227,
-       "difficulty": "hard",
-       "difficulty_score": 0.84
+       "type": "size",
+       "x": 337,
+       "y": 103,
+       "difficulty": "medium",
+       "difficulty_score": 0.34
       },
       {
        "diff_id": "D2",
-       "type": "shape",
-       "x": 262,
-       "y": 163,
+       "type": "size",
+       "x": 152,
+       "y": 293,
+       "difficulty": "easy",
+       "difficulty_score": 0.06
+      },
+      {
+       "diff_id": "D3",
+       "type": "moved",
+       "x": 216,
+       "y": 221,
        "difficulty": "medium",
        "difficulty_score": 0.5
       },
       {
-       "diff_id": "D3",
-       "type": "added",
-       "x": 174,
-       "y": 53,
-       "difficulty": "hard",
-       "difficulty_score": 0.84
-      },
-      {
        "diff_id": "D4",
-       "type": "moved",
-       "x": 208,
-       "y": 299,
-       "difficulty": "medium",
-       "difficulty_score": 0.43
+       "type": "added",
+       "x": 415,
+       "y": 184,
+       "difficulty": "easy",
+       "difficulty_score": 0
       }
      ]
     }
@@ -2547,29 +2547,29 @@
    "marks": [
     {
      "mark_id": "M1",
-     "x": 208,
-     "y": 299,
+     "x": 415,
+     "y": 184,
      "is_correct": 1,
      "diff_id": "D4"
     },
     {
      "mark_id": "M2",
-     "x": 262,
-     "y": 163,
+     "x": 152,
+     "y": 293,
      "is_correct": 1,
      "diff_id": "D2"
     },
     {
      "mark_id": "M3",
-     "x": 391,
-     "y": 227,
+     "x": 337,
+     "y": 103,
      "is_correct": 1,
      "diff_id": "D1"
     },
     {
      "mark_id": "M4",
-     "x": 174,
-     "y": 53,
+     "x": 216,
+     "y": 221,
      "is_correct": 1,
      "diff_id": "D3"
     }

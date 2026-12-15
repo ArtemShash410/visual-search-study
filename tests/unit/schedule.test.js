@@ -25,9 +25,9 @@ const EXPECTED_K = { 1: 0, 3: 1, 4: 2, 5: 2, 6: 3, 8: 3, 12: 5 };
 
 test('counts per block: round(5n/12) with halves rounded up', () => {
   for (const [n, k] of Object.entries(EXPECTED_K)) {
-    assert.deepStrictEqual(Sch.errorCounts(Number(n), CONFIG), { n_miss: k, n_false: k }, 'n=' + n);
+    assert.deepStrictEqual(Sch.unmatchedCounts(Number(n), CONFIG), { n_unmarked: k, n_unchanged_marks: k }, 'n=' + n);
   }
-  assert.deepStrictEqual(Sch.errorCounts(6, Object.assign({}, CONFIG, { N_MISS: 1, N_FALSE: 2 })), { n_miss: 1, n_false: 2 });
+  assert.deepStrictEqual(Sch.unmatchedCounts(6, Object.assign({}, CONFIG, { N_UNMARKED: 1, N_UNCHANGED_MARKS: 2 })), { n_unmarked: 1, n_unchanged_marks: 2 });
 });
 
 for (const set of ['A', 'B']) {
@@ -38,14 +38,14 @@ for (const set of ['A', 'B']) {
       const s = Sch.getSchedule(set, n, CONFIG);
       assert.strictEqual(s.set, set);
       assert.strictEqual(s.n_pairs, n);
-      assert.strictEqual(s.n_miss, k);
-      assert.strictEqual(s.n_false, k);
+      assert.strictEqual(s.n_unmarked, k);
+      assert.strictEqual(s.n_unchanged_marks, k);
       assert.strictEqual(s.per_pair.length, n);
       assert.ok(Sch.validate(s, pairs, CONFIG).ok);
 
-      let totalMissed = 0;
-      let totalFalse = 0;
-      const errorsPerPair = [];
+      let totalUnmarked = 0;
+      let totalUnchanged = 0;
+      const unmatchedPerPair = [];
       s.per_pair.forEach((pp, i) => {
         const pair = pairs[i];
         const where = `${pp.pair_id}`;
@@ -93,26 +93,26 @@ for (const set of ['A', 'B']) {
           }
         }
 
-        const nErr = pp.missed.length + onUnchanged.length;
-        assert.strictEqual(pp.n_errors, nErr, where + ' n_errors');
-        assert.ok(nErr <= 2, where + ' at most 2 per pair');
+        const nUnmatched = pp.missed.length + onUnchanged.length;
+        assert.strictEqual(pp.n_unmatched, nUnmatched, where + ' n_unmatched');
+        assert.ok(nUnmatched <= 2, where + ' at most 2 per pair');
         if (i < 2) {
-          assert.strictEqual(nErr, 0, where + ' first two pairs have none');
+          assert.strictEqual(nUnmatched, 0, where + ' first two pairs have none');
           assert.strictEqual(pp.marks.length, 4);
           assert.ok(pp.marks.every((m) => m.is_correct === 1));
         }
-        totalMissed += pp.missed.length;
-        totalFalse += onUnchanged.length;
-        errorsPerPair.push(nErr);
+        totalUnmarked += pp.missed.length;
+        totalUnchanged += onUnchanged.length;
+        unmatchedPerPair.push(nUnmatched);
       });
 
-      assert.strictEqual(totalMissed, k, 'unmarked differences in the block');
-      assert.strictEqual(totalFalse, k, 'marks on unchanged objects in the block');
+      assert.strictEqual(totalUnmarked, k, 'unmarked differences in the block');
+      assert.strictEqual(totalUnchanged, k, 'marks on unchanged objects in the block');
       // Even spread over the eligible pairs (counts differ by at most 1).
-      const eligible = errorsPerPair.slice(2);
-      assert.ok(Math.max(...eligible) - Math.min(...eligible) <= 1, 'even spread ' + JSON.stringify(errorsPerPair));
+      const eligible = unmatchedPerPair.slice(2);
+      assert.ok(Math.max(...eligible) - Math.min(...eligible) <= 1, 'even spread ' + JSON.stringify(unmatchedPerPair));
       if (n === 4) {
-        assert.deepStrictEqual(s.per_pair.slice(2).map((p) => [p.missed.length, p.n_errors - p.missed.length]), [[1, 1], [1, 1]],
+        assert.deepStrictEqual(s.per_pair.slice(2).map((p) => [p.missed.length, p.n_unmatched - p.missed.length]), [[1, 1], [1, 1]],
           'n=4: pairs 3 and 4 each get one unmarked difference and one mark on an unchanged object');
       }
       if (n === 6) assert.deepStrictEqual(eligible.slice().sort(), [1, 1, 2, 2]);
@@ -121,11 +121,11 @@ for (const set of ['A', 'B']) {
       const t = s.totals;
       assert.strictEqual(t.marks, 4 * n - k + k);
       assert.strictEqual(t.correct_marks, 4 * n - k);
-      assert.strictEqual(t.false_marks, k);
-      assert.strictEqual(t.missed, k);
+      assert.strictEqual(t.unchanged_marks, k);
+      assert.strictEqual(t.unmarked, k);
       assert.strictEqual(t.decisions, 4 * n + k);
-      assert.strictEqual(t.wrong_decisions, 2 * k);
-      assert.ok(Math.abs(t.wrong_share - (2 * k) / (4 * n + k)) < 1e-12);
+      assert.strictEqual(t.unmatched, 2 * k);
+      assert.ok(Math.abs(t.unmatched_share - (2 * k) / (4 * n + k)) < 1e-12);
 
       // Cached and repeatable.
       assert.deepStrictEqual(Sch.getSchedule(set, n, CONFIG), s);
@@ -133,13 +133,13 @@ for (const set of ['A', 'B']) {
   }
 }
 
-test('block of 4: 4 of 18 assistant decisions are wrong', () => {
-  assert.strictEqual(Sch.getSchedule('A', 4, CONFIG).totals.wrong_share, 4 / 18);
-  assert.strictEqual(Sch.getSchedule('B', 4, CONFIG).totals.wrong_share, 4 / 18);
+test('block of 4: 4 of 18 assistant decisions are unmatched', () => {
+  assert.strictEqual(Sch.getSchedule('A', 4, CONFIG).totals.unmatched_share, 4 / 18);
+  assert.strictEqual(Sch.getSchedule('B', 4, CONFIG).totals.unmatched_share, 4 / 18);
 });
 
 test('marks on unchanged objects are at least 80 px from differences when room allows', () => {
-  // Preferred distance (CONFIG.FALSE_MARK_MIN_DIST_PX); report any fallback to 60.
+  // Preferred distance (CONFIG.UNCHANGED_MARK_MIN_DIST_PX); report any fallback to 60.
   const close = [];
   for (const set of ['A', 'B']) {
     for (const n of [4, 6, 12]) {
@@ -147,7 +147,7 @@ test('marks on unchanged objects are at least 80 px from differences when room a
       Sch.getSchedule(set, n, CONFIG).per_pair.forEach((pp, i) => {
         for (const m of pp.marks.filter((q) => q.is_correct === 0)) {
           const nearest = Math.min(...pairs[i].diffs.map((d) => dist(m, d)));
-          if (nearest < CONFIG.FALSE_MARK_MIN_DIST_PX) close.push(`${set}${n}:${pp.pair_id}:${m.mark_id}=${nearest.toFixed(1)}`);
+          if (nearest < CONFIG.UNCHANGED_MARK_MIN_DIST_PX) close.push(`${set}${n}:${pp.pair_id}:${m.mark_id}=${nearest.toFixed(1)}`);
         }
       });
     }
@@ -172,13 +172,13 @@ test('practice schedule: four correct marks on the second practice pair', () => 
 });
 
 test('overrides of the counts are used; impossible counts throw', () => {
-  const cfg = Object.assign({}, CONFIG, { N_MISS: 1, N_FALSE: 2 });
+  const cfg = Object.assign({}, CONFIG, { N_UNMARKED: 1, N_UNCHANGED_MARKS: 2 });
   const s = Sch.getSchedule('A', 6, cfg);
   assert.strictEqual(s.per_pair.reduce((a, p) => a + p.missed.length, 0), 1);
   assert.strictEqual(s.per_pair.reduce((a, p) => a + p.marks.filter((m) => !m.is_correct).length, 0), 2);
   // 3 + 3 cannot fit into pairs 3-4 with at most 2 per pair.
-  assert.throws(() => Sch.getSchedule('A', 4, Object.assign({}, CONFIG, { N_MISS: 3, N_FALSE: 3 })), /fit/);
-  // 2 pairs: every pair is error-free, so 1 + 1 has nowhere to go.
+  assert.throws(() => Sch.getSchedule('A', 4, Object.assign({}, CONFIG, { N_UNMARKED: 3, N_UNCHANGED_MARKS: 3 })), /fit/);
+  // 2 pairs: both are lead-in pairs, so 1 + 1 has nowhere to go.
   assert.throws(() => Sch.getSchedule('A', 2, CONFIG), /eligible|fit/);
   assert.throws(() => Sch.getSchedule('practice', 4, CONFIG));
   assert.throws(() => Sch.getSchedule('A', 13, CONFIG));
@@ -193,4 +193,18 @@ test('schedules are identical in a fresh node process', () => {
     'process.stdout.write((' + pick.toString() + ')(Sch,C))';
   const other = execFileSync(process.execPath, ['-e', code], { encoding: 'utf8', maxBuffer: 1 << 26 });
   assert.strictEqual(other, pick(Sch, CONFIG));
+});
+
+test('block size check: names the settings and the sizes that work', () => {
+  for (const n of [1, 3, 4, 5, 6, 12]) assert.strictEqual(Sch.checkBlockSize(n, CONFIG), null, 'n=' + n);
+  const msg = Sch.checkBlockSize(2, CONFIG);
+  assert.match(msg, /N_PAIRS_PER_BLOCK = 2 does not work with LEAD_IN_PAIRS = 2/);
+  assert.match(msg, /Block sizes that work: 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12\./);
+  assert.match(Sch.checkBlockSize(13, CONFIG), /from 1 to POOL_SIZE \(12\)/);
+  assert.match(Sch.checkBlockSize(0, CONFIG), /not 0/);
+  // Every size the check accepts can really be built, and every size it rejects throws.
+  for (let n = 1; n <= CONFIG.POOL_SIZE; n++) {
+    if (Sch.checkBlockSize(n, CONFIG) === null) assert.ok(Sch.getSchedule('A', n, CONFIG) && Sch.getSchedule('B', n, CONFIG));
+    else assert.throws(() => Sch.getSchedule('A', n, CONFIG));
+  }
 });

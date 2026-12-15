@@ -21,11 +21,11 @@ var jsPsychTlx = (function (jspsych) {
     parameters: {
       /** Heading line above the instruction (HTML), e.g. "Block 1 of 2 is finished." */
       preamble: { type: jspsych.ParameterType.HTML_STRING, default: '' },
-      /** Instruction at the top. */
+      /** Instruction at the top (null: TEXT.tlx.instruction). */
       instruction: { type: jspsych.ParameterType.HTML_STRING, default: null },
-      /** Items: [{key, label, question, low, high, note?}]; default TEXT.tlx.items. */
-      items: { type: jspsych.ParameterType.COMPLEX, default: null, array: true },
-      /** Label of the Continue button. */
+      /** Items: [{key, label, question, low, high, note?}]; empty: TEXT.tlx.items. */
+      items: { type: jspsych.ParameterType.COMPLEX, default: [], array: true },
+      /** Label of the Continue button (null: TEXT.tlx.button). */
       button_label: { type: jspsych.ParameterType.STRING, default: null },
       /** Debug mode: the page reacts to the document event "vs-skip". */
       debug: { type: jspsych.ParameterType.BOOL, default: false }
@@ -66,9 +66,9 @@ var jsPsychTlx = (function (jspsych) {
   TlxPlugin.prototype.trial = function (display_element, trial) {
     var jsPsych = this.jsPsych;
     var t = textDefaults();
-    var items = trial.items || t.items;
-    var instruction = trial.instruction !== null ? trial.instruction : t.instruction;
-    var buttonLabel = trial.button_label !== null ? trial.button_label : t.button;
+    var items = trial.items && trial.items.length ? trial.items : t.items;
+    var instruction = trial.instruction != null ? trial.instruction : t.instruction;
+    var buttonLabel = trial.button_label != null ? trial.button_label : t.button;
     var keys = items.map(function (it) { return it.key; });
 
     var html = '<div class="vs-tlx" id="vs-tlx">';

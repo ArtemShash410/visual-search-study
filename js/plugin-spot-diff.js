@@ -89,15 +89,20 @@ var jsPsychSpotDiff = (function (jspsych) {
     feedback_title: 'Feedback',
     feedback_found: 'You found {f} of {d} differences.',
     feedback_legend: 'Green circle: found. Red dashed circle: missed. Orange cross: a click on no difference.',
-    feedback_false_mark: 'no change',
+    feedback_unchanged_mark: 'no change',
     missed: 'missed',
     next: 'Next'
   };
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var GAP_PX = 16;
+  // An image click this soon after an Accept/Reject that is part of the same
+  // double click (detail >= 2) or lands where the button was is the tail of
+  // a double click on the popup button: it is ignored and not logged.
+  var AFTER_DECISION_MS = 400;
+  var AFTER_DECISION_PX = 12;
   var COLORS = {
-    markUndecided: '#1460c8', markAccepted: '#1e8c3a', markRejected: '#8a8a8a',
+    markUndecided: '#0d2f73', markAccepted: '#1e8c3a', markRejected: '#8a8a8a',
     ring: '#454545', found: '#1e8c3a', missed: '#d32f2f', falseAlarm: '#ef6c00', debug: '#d81b9e'
   };
 
@@ -203,6 +208,8 @@ var jsPsychSpotDiff = (function (jspsych) {
       var phase = 'task';              // task | ended | feedback | finished
       var openMark = null;
       var tLastDecision = null;
+      var decidedAt = -Infinity;       // performance.now() of the last Accept/Reject
+      var decidedXY = null;            // where that button was clicked (client px)
       var falseAlarmClicks = [];
       var result = null;
       var feedbackShownAt = null;
@@ -259,13 +266,12 @@ var jsPsychSpotDiff = (function (jspsych) {
 
       var markEls = {};
       marks.forEach(function (m) {
+        // A dark ring only: no light halo, so nothing pale is painted over
+        // the objects under the mark.
         var g = svgEl('g', { 'class': 'vs-mark', 'data-mark-id': m.mark_id, 'data-state': 'undecided' });
-        g.appendChild(svgEl('circle', { 'class': 'vs-mark-halo', cx: m.x, cy: m.y, r: R, fill: 'none',
-          stroke: '#ffffff', 'stroke-width': 5, 'stroke-opacity': 0.6 }));
         g.appendChild(svgEl('circle', { 'class': 'vs-mark-ring', cx: m.x, cy: m.y, r: R, fill: 'none' }));
         g.appendChild(svgEl('text', { 'class': 'vs-mark-badge', x: m.x + Math.round(R * 0.72), y: m.y - Math.round(R * 0.72),
-          'font-size': 17, 'font-weight': 700, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-          stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke' }, ''));
+          'font-size': 17, 'font-weight': 700, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, ''));
         markLayer.appendChild(g);
         markEls[m.mark_id] = g;
         paintMark(m);
@@ -283,7 +289,7 @@ var jsPsychSpotDiff = (function (jspsych) {
         if (isOpen) g.setAttribute('data-open', '1'); else g.removeAttribute('data-open');
         if (st === 'undecided') {
           ring.setAttribute('stroke', COLORS.markUndecided);
-          ring.setAttribute('stroke-width', isOpen ? 4.5 : 3);
+          ring.setAttribute('stroke-width', isOpen ? 5 : 3);
           ring.setAttribute('stroke-dasharray', '7 5');
           badge.textContent = '';
         } else {
@@ -359,33 +365,54 @@ var jsPsychSpotDiff = (function (jspsych) {
       }
 
       // ---------- popup ----------
-      // Puts the popup below, above, right or left of the mark: the first
-      // spot that covers neither this mark nor any other mark.
+      // Places the Accept/Reject popup as close to the open mark as possible
+      // under two hard rules: it never overlaps the click zone (TOL) of any
+      // other mark, so a click aimed at another mark can never land on the
+      // popup and decide the open one; and it keeps clear of the open mark's
+      // own click zone, so the click that opened it (or a double click) is
+      // never under it. Spots inside the image are preferred; the popup may
+      // also sit just above or below the image (always free of marks), but
+      // always inside the visible window.
       function placePopup(m) {
         var stage = popup.parentNode;
-        var sw = stage.clientWidth || imgW, sh = stage.clientHeight || Math.round(imgW * H / W);
         var s = imgW / W;
+        var sw = imgW, sh = Math.round(imgW * H / W);
         var pw = popup.offsetWidth, ph = popup.offsetHeight;
-        var cx = m.x * s, cy = m.y * s, off = (R + 8) * s;
-        var spots = [
-          [cx - pw / 2, cy + off], [cx - pw / 2, cy - off - ph],
-          [cx + off, cy - ph / 2], [cx - off - pw, cy - ph / 2]
-        ];
-        function covers(l, t, mk, pad) {
-          var px = Math.max(l, Math.min(mk.x * s, l + pw)), py = Math.max(t, Math.min(mk.y * s, t + ph));
-          var dx = px - mk.x * s, dy = py - mk.y * s, rr = (R + pad) * s;
-          return dx * dx + dy * dy < rr * rr;
+        var sr = stage.getBoundingClientRect();
+        var vw = document.documentElement.clientWidth || window.innerWidth;
+        var vh = document.documentElement.clientHeight || window.innerHeight;
+        var lMin = Math.max(-24, 4 - sr.left), lMax = Math.min(sw - pw + 24, vw - 4 - sr.left - pw);
+        var tMin = Math.max(-(ph + 40), 4 - sr.top), tMax = Math.min(sh + 40, vh - 4 - sr.top - ph);
+        if (lMax < lMin) { lMin = 0; lMax = Math.max(0, sw - pw); }
+        if (tMax < tMin) { tMin = 0; tMax = Math.max(0, sh - ph); }
+        var ownR = (Math.max(TOL, R) + 4) * s;
+        var otherR = (Math.max(TOL, R) + 2) * s;
+        var cx = m.x * s, cy = m.y * s;
+        // distance from (x, y) to the popup rectangle at (l, t)
+        function gap(l, t, x, y) {
+          var dx = Math.max(l - x, 0, x - (l + pw)), dy = Math.max(t - y, 0, y - (t + ph));
+          return Math.sqrt(dx * dx + dy * dy);
         }
-        var best = null, bestScore = Infinity;
-        spots.forEach(function (p) {
-          var l = Math.round(Math.max(2, Math.min(sw - pw - 2, p[0])));
-          var t = Math.round(Math.max(2, Math.min(sh - ph - 2, p[1])));
-          var score = covers(l, t, m, 4) ? 100 : 0;
-          marks.forEach(function (o) { if (o !== m && covers(l, t, o, 2)) score += 1; });
-          if (score < bestScore) { best = [l, t]; bestScore = score; }
-        });
-        popup.style.left = best[0] + 'px';
-        popup.style.top = best[1] + 'px';
+        var others = marks.filter(function (o) { return o !== m; });
+        var best = null, bestScore = Infinity, STEP = 4;
+        for (var t = tMin; t <= tMax + 0.01; t += STEP) {
+          for (var l = lMin; l <= lMax + 0.01; l += STEP) {
+            var own = gap(l, t, cx, cy);
+            if (own < ownR) continue;
+            var clash = false;
+            for (var i = 0; i < others.length && !clash; i++) {
+              if (gap(l, t, others[i].x * s, others[i].y * s) < otherR) clash = true;
+            }
+            if (clash) continue;
+            var inside = l >= 0 && t >= 0 && l + pw <= sw && t + ph <= sh;
+            var score = own + (inside ? 0 : 60) + (t + ph / 2 < cy ? 2 : 0);
+            if (score < bestScore) { bestScore = score; best = [l, t]; }
+          }
+        }
+        // Not reached with the task layout: the band below the image is free.
+        if (!best) best = [Math.max(0, Math.min(sw - pw, cx - pw / 2)), sh + 6];
+        popup.style.left = Math.round(best[0]) + 'px';
+        popup.style.top = Math.round(best[1]) + 'px';
       }
 
       function openPopup(m) {
@@ -407,8 +434,9 @@ var jsPsychSpotDiff = (function (jspsych) {
         return true;
       }
 
-      function decide(accept) {
+      function decide(accept, e) {
         if (phase !== 'task' || !openMark) return;
+        decidedXY = e && e.detail > 0 ? { x: e.clientX, y: e.clientY } : null;
         var m = openMark;
         closePopup();
         if (state[m.mark_id] !== 'undecided') return;
@@ -428,13 +456,14 @@ var jsPsychSpotDiff = (function (jspsych) {
           x: m.x, y: m.y, mark_id: m.mark_id, mark_correct: m.is_correct, diff_id: m.diff_id, outcome: outcome
         });
         tLastDecision = ev.t_ms;
+        decidedAt = performance.now();
         paintMark(m);
         updateStatus();
       }
 
       if (popup) {
-        popup.querySelector('#vs-accept').addEventListener('click', function (e) { e.stopPropagation(); decide(true); });
-        popup.querySelector('#vs-reject').addEventListener('click', function (e) { e.stopPropagation(); decide(false); });
+        popup.querySelector('#vs-accept').addEventListener('click', function (e) { e.stopPropagation(); decide(true, e); });
+        popup.querySelector('#vs-reject').addEventListener('click', function (e) { e.stopPropagation(); decide(false, e); });
       }
 
       // ---------- clicks ----------
@@ -471,6 +500,12 @@ var jsPsychSpotDiff = (function (jspsych) {
       function onRootClick(e) {
         if (phase !== 'task' || t0 === null) return;
         if (popup && popup.contains(e.target)) return;
+        // Second click of a double click on Accept/Reject: the popup is gone
+        // and the click would land on the image. Not a click of its own.
+        if (performance.now() - decidedAt < AFTER_DECISION_MS && (e.detail >= 2 || (decidedXY &&
+            Math.abs(e.clientX - decidedXY.x) <= AFTER_DECISION_PX && Math.abs(e.clientY - decidedXY.y) <= AFTER_DECISION_PX))) {
+          return;
+        }
         closePopup();
         if (!svgCur.contains(e.target)) return;   // left image and page chrome are ignored
         handleImageClick(toLogical(e));
@@ -594,11 +629,11 @@ var jsPsychSpotDiff = (function (jspsych) {
           if (svg === svgCur) {
             marks.forEach(function (m) {
               if (m.is_correct) return;
-              g.appendChild(svgEl('circle', { 'class': 'vs-fb-false-mark', 'data-mark-id': m.mark_id, cx: m.x, cy: m.y,
+              g.appendChild(svgEl('circle', { 'class': 'vs-fb-unchanged-mark', 'data-mark-id': m.mark_id, cx: m.x, cy: m.y,
                 r: R, fill: 'none', stroke: COLORS.markRejected, 'stroke-width': 3, 'stroke-dasharray': '2 4' }));
               g.appendChild(svgEl('text', { x: m.x, y: m.y + R + 15, 'text-anchor': 'middle', 'font-size': 14,
                 'font-weight': 700, fill: '#555555', stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke' },
-              L.feedback_false_mark));
+              L.feedback_unchanged_mark));
             });
             var fas = falseAlarmClicks.slice();
             marks.forEach(function (m) { if (!m.is_correct && state[m.mark_id] === 'accepted') fas.push({ x: m.x, y: m.y }); });

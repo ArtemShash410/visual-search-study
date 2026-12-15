@@ -19,7 +19,14 @@
     4: { order: 'ai_first', ai_set: 'B' }
   };
 
-  var PID_PATTERNS = [/^[A-Za-z]{1,2}\d{2,3}$/, /^(?=.*\d)[a-z0-9]{8}$/];
+  // Participant IDs: researcher codes such as F01, or 8-character codes
+  // made of consonants and the digits 2-9 (at least two of each), so that
+  // a code can never spell a name.
+  var PID_ALPHABET = 'bcdfghjkmnpqrstvwxz23456789';
+  var PID_PATTERNS = [
+    /^[A-Za-z]{1,2}\d{2,3}$/,
+    /^(?=(?:[^2-9]*[2-9]){2})(?=(?:[^b-z]*[bcdfghjkmnpqrstvwxz]){2})[bcdfghjkmnpqrstvwxz2-9]{8}$/
+  ];
   var N_BLOCKS = 2;
 
   // Answers used when a questionnaire is skipped in debug mode.
@@ -119,21 +126,20 @@
     return (browser + ' / ' + os).slice(0, 40);
   }
 
+  /** 8 characters from PID_ALPHABET with at least two digits and two letters. */
   function randomPid() {
-    var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    var digits = '0123456789';
-    var values = new Uint32Array(9);
-    if (window.crypto && window.crypto.getRandomValues) {
-      window.crypto.getRandomValues(values);
-    } else {
-      for (var j = 0; j < values.length; j++) values[j] = Math.floor(Math.random() * 4294967296);
+    var values = new Uint32Array(8);
+    for (var tries = 0; tries < 1000; tries++) {
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(values);
+      } else {
+        for (var j = 0; j < values.length; j++) values[j] = Math.floor(Math.random() * 4294967296);
+      }
+      var out = '';
+      for (var i = 0; i < 8; i++) out += PID_ALPHABET.charAt(values[i] % PID_ALPHABET.length);
+      if (PID_PATTERNS[1].test(out)) return out;
     }
-    var out = [];
-    for (var i = 0; i < 8; i++) out.push(chars.charAt(values[i] % chars.length));
-    if (!/\d/.test(out.join(''))) {
-      out[values[8] % 8] = digits.charAt(values[8] % 10);
-    }
-    return out.join('');
+    return 'bc23df45';   // not reached in practice
   }
 
   /**
@@ -272,9 +278,35 @@
     shellMessage('', TEXT.invalidLink, 'vs-shell-error');
   }
 
-  function showStartError(err) {
+  /** Start failure; `detail` (settings problems only) is shown for the researcher. */
+  function showStartError(err, detail) {
     if (window.console && console.error) console.error(err);
-    shellMessage('', TEXT.startError, 'vs-shell-error');
+    var box = shellMessage('', TEXT.startError, 'vs-shell-error');
+    if (detail) {
+      var p = document.createElement('p');
+      p.className = 'vs-shell-detail';
+      p.textContent = TEXT.settingsProblem + ' ' + detail;
+      box.appendChild(p);
+    }
+  }
+
+  /**
+   * Checks the settings that can make the timeline impossible to build
+   * (block size versus mark schedule). Returns a message or null.
+   */
+  function settingsProblem() {
+    if (CONFIG.CONFIG_ERROR) return CONFIG.CONFIG_ERROR;
+    var n = CONFIG.N_PAIRS_PER_BLOCK;
+    var msg = VS.Schedule.checkBlockSize(n, CONFIG);
+    if (msg) return msg;
+    try {
+      VS.Schedule.getSchedule('A', n, CONFIG);
+      VS.Schedule.getSchedule('B', n, CONFIG);
+      VS.Schedule.practiceSchedule(CONFIG);
+    } catch (e) {
+      return 'config.js: ' + (e && e.message ? e.message : String(e));
+    }
+    return null;
   }
 
   function checkDevice(next) {
@@ -469,16 +501,23 @@
     return Promise.race([request, timeout]);
   }
 
-  function uploadOk(res) {
-    return !!res && typeof res === 'object' && !(res instanceof Error) && !res.error;
-  }
-
-  function fileExists(res) {
-    if (!res || typeof res !== 'object') return false;
-    var text = '';
-    try { text = JSON.stringify(res); } catch (e) { text = ''; }
-    if (res instanceof Error) text += ' ' + res.message;
-    return /exist/i.test(text);
+  /**
+   * Classifies a DataPipe answer (POST /api/data/, server source
+   * github.com/jspsych/datapipe, functions/src/api-messages.ts):
+   *   201 {message: "Success", metadataMessage}          -> "saved"
+   *   202 {error: null, message: "Data received. ..."}   -> "queued" (DataPipe
+   *       keeps the file and retries the upload itself)
+   *   400 {error: "FILE_EXISTS"} ("OSF_FILE_EXISTS" before 2026-09) -> "exists"
+   * Anything else (other error codes, unknown bodies, network errors,
+   * time-outs) -> "failed". Success needs a positive match.
+   */
+  function uploadResult(res) {
+    if (!res || typeof res !== 'object' || res instanceof Error) return 'failed';
+    if (res.error === 'FILE_EXISTS' || res.error === 'OSF_FILE_EXISTS') return 'exists';
+    if (res.error) return 'failed';
+    if (res.message === 'Success') return 'saved';
+    if (res.error === null && /^Data received\b/.test(String(res.message || ''))) return 'queued';
+    return 'failed';
   }
 
   /** Captures the CSV once and uploads it. Resolves with the final status. */
@@ -489,23 +528,33 @@
     if (CONFIG.DEBUG) return Promise.resolve('debug');
     var id = CONFIG.DATAPIPE_EXPERIMENT_ID;
     if (!id || id === 'REPLACE_ME') return Promise.resolve('not_configured');
-    if (typeof jsPsychPipe === 'undefined' || !jsPsychPipe.saveData) return Promise.resolve('failed');
+    // The upload plugin is loaded last and may be missing (index.html).
+    if (typeof jsPsychPipe === 'undefined' || !jsPsychPipe.saveData) return Promise.resolve('not_loaded');
 
     displayEl.innerHTML = TEXT.saving;
     return uploadOnce(id, filename, csv).then(function (res) {
-      if (uploadOk(res)) return 'saved';
+      var first = uploadResult(res);
+      if (first === 'saved' || first === 'queued') return first;
       return wait(CONFIG.SAVE_RETRY_DELAY_MS).then(function () {
         return uploadOnce(id, filename, csv);
       }).then(function (res2) {
-        if (uploadOk(res2)) return 'saved';
-        if (fileExists(res2)) return 'ok_retry_exists';
+        var second = uploadResult(res2);
+        if (second === 'saved' || second === 'queued') return second;
+        // The first attempt reached DataPipe although its answer was lost.
+        if (second === 'exists' && first !== 'exists') return 'ok_retry_exists';
         return 'failed';
       });
     });
   }
 
+  function saveOk() {
+    return state.saveStatus === 'saved' || state.saveStatus === 'queued' ||
+      state.saveStatus === 'ok_retry_exists';
+  }
+
   function saveFailed() {
-    return state.saveStatus === 'failed' || state.saveStatus === 'not_configured';
+    return state.saveStatus === 'failed' || state.saveStatus === 'not_configured' ||
+      state.saveStatus === 'not_loaded';
   }
 
   // ------------------------------------------------------------------
@@ -1052,7 +1101,7 @@
       stimulus: function () {
         var e = TEXT.end;
         var status;
-        if (state.saveStatus === 'saved' || state.saveStatus === 'ok_retry_exists') {
+        if (saveOk()) {
           status = '<p>' + esc(e.saved) + '</p><p>' + esc(e.optional) + '</p>';
         } else if (state.saveStatus === 'debug') {
           status = '<p>' + esc(e.debug) + '</p>';
@@ -1129,6 +1178,9 @@
       var msg = r && (r.message || String(r));
       if (msg && /full.?screen|permissions check/i.test(msg)) e.preventDefault();
     });
+
+    var problem = settingsProblem();
+    if (problem) { showStartError(new Error(problem), problem); return; }
 
     var p = parseParams(window.location.search);
     if (!p.ok) { showInvalidLink(); return; }

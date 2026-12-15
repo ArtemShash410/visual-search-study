@@ -1043,8 +1043,9 @@ def build_report(participants, blocks, extras, n_files, inputs, log):
     # 3. order
     w("## 3. Order check")
     w("")
-    w("Compares d between the two block orders (equivalent to the condition x order interaction "
-      "of a 2 x 2 mixed ANOVA).")
+    w("Compares d between the two block orders. The Student t-test with pooled variance is the "
+      "condition x order interaction of a 2 x 2 mixed ANOVA (F = t^2); the Welch t-test and the "
+      "Mann-Whitney U test are given for reference.")
     w("")
     groups = {o: [x["d"] for x in paired if x["order"] == o] for o in ("unassisted_first", "ai_first")}
     w(md_table(["Order", "n", "Mean d", "SD d"],
@@ -1057,10 +1058,15 @@ def build_report(participants, blocks, extras, n_files, inputs, log):
     else:
         lines = []
         if np.std(g1) == 0 and np.std(g2) == 0:
+            lines.append("- Student t-test (pooled variance): not computable (no variation within either group).")
             lines.append("- Welch t-test: not computable (no variation within either group).")
         else:
-            t, p = quiet(stats.ttest_ind, g1, g2, equal_var=False)
-            lines.append(f"- Welch t-test: t = {fnum(t, 3)}, {pstr(p)}")
+            df_pooled = len(g1) + len(g2) - 2
+            t, p = quiet(stats.ttest_ind, g1, g2, equal_var=True)
+            lines.append(f"- Student t-test (pooled variance, df = {df_pooled}): t = {fnum(t, 3)}, {pstr(p)}; "
+                         f"equals the condition x order interaction, F(1, {df_pooled}) = {fnum(t * t if _finite(t) else None, 3)}")
+            t_w, p_w = quiet(stats.ttest_ind, g1, g2, equal_var=False)
+            lines.append(f"- Welch t-test: t = {fnum(t_w, 3)}, {pstr(p_w)}")
         try:
             u_stat, u_p = quiet(stats.mannwhitneyu, g1, g2, alternative="two-sided")
             if _finite(u_p):
