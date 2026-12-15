@@ -1,0 +1,8 @@
+CLAUDE.md
+data/
+__pycache__/
+.DS_Store
+node_modules/
+.pytest_cache/
+*.pyc
+test-results/
