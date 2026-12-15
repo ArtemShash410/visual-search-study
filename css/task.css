@@ -1,0 +1,192 @@
+/* Task screen of the visual search task (spot-diff plugin). All classes start with vs-. */
+
+/* The plugin sizes the screen itself; let it use the full content width. */
+.jspsych-content.vs-task-host {
+  max-width: none;
+  padding: 8px 0;
+}
+
+.vs-task {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  font-size: 16px;
+  line-height: 1.35;
+  color: #222222;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vs-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.vs-header-left {
+  text-align: left;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.vs-header-mid {
+  font-weight: 600;
+}
+
+.vs-header-right {
+  text-align: right;
+}
+
+.vs-time-label {
+  color: #555555;
+  font-size: 15px;
+}
+
+.vs-timer {
+  display: inline-block;
+  min-width: 3em;
+  text-align: right;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-timer.vs-timer-low {
+  color: #c62828;
+}
+
+.vs-status {
+  min-height: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  font-size: 15px;
+}
+
+.vs-marks-text {
+  font-weight: 700;
+  color: #0d2f73;
+}
+
+.vs-note,
+.vs-legend {
+  color: #444444;
+}
+
+.vs-images {
+  display: flex;
+  justify-content: center;
+  gap: var(--vs-gap, 16px);
+}
+
+.vs-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.vs-caption {
+  margin-bottom: 3px;
+  font-size: 15px;
+  color: #333333;
+}
+
+.vs-panel-current .vs-caption {
+  font-weight: 700;
+  color: #111111;
+}
+
+.vs-stage {
+  position: relative;
+  line-height: 0;
+}
+
+.vs-stage svg {
+  display: block;
+}
+
+#vs-img-current {
+  cursor: crosshair;
+}
+
+.vs-task[data-phase="feedback"] #vs-img-current {
+  cursor: default;
+}
+
+.vs-mark[data-state="undecided"] {
+  cursor: pointer;
+}
+
+.vs-popup {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid #9a9a9a;
+  border-radius: 8px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.vs-popup[hidden] {
+  display: none;
+}
+
+.vs-popup-btn {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border: 2px solid;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.vs-accept {
+  color: #1e7a34;
+  border-color: #1e8c3a;
+}
+
+.vs-accept:hover {
+  background: #e8f5ec;
+}
+
+.vs-reject {
+  color: #4a4a4a;
+  border-color: #8a8a8a;
+}
+
+.vs-reject:hover {
+  background: #f0f0f0;
+}
+
+.vs-footer {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.vs-footer .jspsych-btn {
+  margin: 4px 0 0 0;
+}
+
+.vs-done,
+.vs-next {
+  min-width: 120px;
+  font-size: 17px;
+}
+
+.vs-skip-pair {
+  background: #fde8f4;
+}

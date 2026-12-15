@@ -1,0 +1,10 @@
+{
+  "name": "visual-search-task",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-based visual search task (spot-the-difference) built with jsPsych.",
+  "scripts": {
+    "test": "node --test \"tests/unit/**/*.test.js\"",
+    "export-truth": "node tests/export-truth.js"
+  }
+}

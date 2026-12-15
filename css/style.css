@@ -1,0 +1,746 @@
+/*
+ * Page shell, text screens, forms, rating scales and the break screen.
+ * The task screen itself is styled in css/task.css.
+ * System fonts only (no web fonts are downloaded).
+ */
+
+:root {
+  --vs-text: #1d2430;
+  --vs-muted: #5a6372;
+  --vs-line: #d9dde3;
+  --vs-bg: #ffffff;
+  --vs-soft: #f3f5f8;
+  --vs-accent: #1f5fbf;
+  --vs-accent-dark: #174a96;
+  --vs-accent-soft: #e6eefb;
+  --vs-danger: #b3261e;
+  --vs-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--vs-bg);
+  color: var(--vs-text);
+  font-family: var(--vs-font);
+}
+
+#vs-jspsych {
+  height: 100%;
+}
+
+.jspsych-display-element,
+.jspsych-display-element input,
+.jspsych-display-element select,
+.jspsych-display-element button,
+.jspsych-btn {
+  font-family: var(--vs-font);
+}
+
+.jspsych-display-element {
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--vs-text);
+}
+
+/* Small side padding: the task screen sizes itself to the window width. */
+.jspsych-content {
+  padding: 20px 12px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+h1 {
+  font-size: 1.5em;
+  line-height: 1.25;
+  margin: 0 0 0.6em;
+}
+
+h2 {
+  font-size: 1.05em;
+  margin: 1.1em 0 0.25em;
+}
+
+p {
+  margin: 0 0 0.75em;
+}
+
+/* ----- Text screens: at most about 70 characters per line ----- */
+
+.vs-text {
+  max-width: 52ch;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.vs-center-text {
+  text-align: center;
+}
+
+.vs-consent h2 {
+  font-size: 1em;
+}
+
+.vs-consent p {
+  margin-bottom: 0.4em;
+}
+
+.vs-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 1.2em 0 0.4em;
+  padding: 12px 14px;
+  border: 1px solid var(--vs-line);
+  border-radius: 8px;
+  background: var(--vs-soft);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.vs-check input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--vs-accent);
+}
+
+.vs-notice {
+  margin: 0 auto 1em;
+  max-width: 52ch;
+  padding: 10px 14px;
+  border-left: 4px solid #c27a00;
+  background: #fff6e5;
+  text-align: left;
+}
+
+/* ----- Buttons ----- */
+
+.jspsych-btn {
+  font-size: 16px;
+  padding: 10px 20px;
+  border-radius: 6px;
+}
+
+.jspsych-btn.vs-btn-primary,
+#jspsych-instructions-next,
+#jspsych-survey-html-form-next,
+#jspsych-fullscreen-btn {
+  background: var(--vs-accent);
+  border-color: var(--vs-accent);
+  color: #fff;
+}
+
+.jspsych-btn.vs-btn-primary:hover:not(:disabled),
+#jspsych-instructions-next:hover,
+#jspsych-survey-html-form-next:hover,
+#jspsych-fullscreen-btn:hover {
+  background: var(--vs-accent-dark);
+  border-color: var(--vs-accent-dark);
+}
+
+.jspsych-btn.vs-btn-primary:disabled {
+  background: #c9d2df;
+  border-color: #c9d2df;
+  color: #f4f6f9;
+}
+
+.jspsych-btn.vs-btn-secondary {
+  background: #fff;
+  border-color: #aab2bf;
+  color: var(--vs-text);
+}
+
+.jspsych-btn.vs-btn-danger {
+  background: var(--vs-danger);
+  border-color: var(--vs-danger);
+  color: #fff;
+}
+
+.jspsych-btn:focus-visible,
+.vs-option input:focus-visible + span {
+  outline: 3px solid #f0b400;
+  outline-offset: 2px;
+}
+
+/* ----- Shell messages (loading, invalid link, device check, debug gate) ----- */
+
+#vs-shell {
+  padding: 48px 24px;
+}
+
+.vs-shell-box {
+  max-width: 50ch;
+  margin: 48px auto;
+  padding: 24px 28px;
+  border: 1px solid var(--vs-line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 18px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.vs-shell-box h1 {
+  font-size: 1.35em;
+}
+
+.vs-shell-error {
+  border-color: #e2b4b0;
+  background: #fdf3f2;
+}
+
+.vs-shell-debug {
+  border-color: var(--vs-danger);
+}
+
+#vs-boot {
+  color: var(--vs-muted);
+  text-align: center;
+}
+
+/* ----- Debug mode ----- */
+
+#vs-debug-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000;
+  padding: 4px 12px;
+  background: var(--vs-danger);
+  color: #fff;
+  font: 700 14px/1.4 var(--vs-font);
+  text-align: center;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+body.vs-debug {
+  box-sizing: border-box;
+  padding-top: 26px;
+}
+
+#vs-debug-skip {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 10001;
+  padding: 8px 16px;
+  border: 2px solid var(--vs-danger);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--vs-danger);
+  font: 700 14px/1 var(--vs-font);
+  cursor: pointer;
+}
+
+/* ----- Forms (survey-html-form) ----- */
+
+#jspsych-survey-html-form {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+#jspsych-survey-html-form-preamble {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+#jspsych-survey-html-form-next {
+  display: block;
+  margin: 1.2em auto 0;
+}
+
+/* wider page for the rating table */
+.vs-wide #jspsych-survey-html-form,
+.vs-wide #jspsych-survey-html-form-preamble {
+  max-width: 860px;
+}
+
+.vs-wide .vs-form-head p {
+  max-width: 52ch;
+}
+
+.vs-wide .vs-form-head h1 {
+  margin-bottom: 0.3em;
+}
+
+.vs-wide .vs-scale-note {
+  margin-bottom: 0.4em;
+}
+
+.vs-form-head p {
+  color: var(--vs-muted);
+}
+
+.vs-form {
+  max-width: 52ch;
+}
+
+.vs-question {
+  margin: 0 0 14px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-question legend,
+.vs-q-label {
+  display: block;
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.vs-question-inline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.vs-question-inline .vs-q-label {
+  margin: 0;
+}
+
+.vs-input-age {
+  width: 5.5em;
+  padding: 6px 8px;
+  font-size: 16px;
+  border: 1px solid #aab2bf;
+  border-radius: 6px;
+}
+
+.vs-question select {
+  padding: 6px 8px;
+  font-size: 16px;
+  border: 1px solid #aab2bf;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.vs-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.vs-options.vs-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.vs-option {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.vs-option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.vs-option span {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid #aab2bf;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 16px;
+}
+
+.vs-option:hover span {
+  border-color: var(--vs-accent);
+}
+
+.vs-option input:checked + span {
+  background: var(--vs-accent);
+  border-color: var(--vs-accent);
+  color: #fff;
+}
+
+.vs-scale5 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vs-scale5-options {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.vs-option-num span {
+  min-width: 1.2em;
+  text-align: center;
+}
+
+.vs-anchor {
+  color: var(--vs-muted);
+  font-size: 15px;
+}
+
+.vs-sr {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ----- Likert table (trust questionnaire) ----- */
+
+.vs-scale-note {
+  font-weight: 600;
+}
+
+.vs-likert {
+  width: 100%;
+  max-width: 900px;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+
+.vs-likert th,
+.vs-likert td {
+  padding: 2px 2px;
+  border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-likert thead th {
+  vertical-align: bottom;
+  font-weight: 600;
+  border-bottom: 2px solid #aab2bf;
+}
+
+.vs-likert-stmt {
+  width: 56%;
+  padding-right: 14px !important;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.vs-likert-col {
+  width: 6.8%;
+  text-align: center;
+}
+
+.vs-likert-anchor {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vs-muted);
+  line-height: 1.2;
+}
+
+.vs-likert td {
+  text-align: center;
+}
+
+.vs-likert tbody tr:hover {
+  background: var(--vs-soft);
+}
+
+.vs-likert-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.vs-likert-cell input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--vs-accent);
+}
+
+/* ----- Agree scale (attention check 2) ----- */
+
+.vs-options.vs-agree {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.vs-agree .vs-option {
+  flex: 1 1 0;
+}
+
+.vs-agree .vs-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.6em;
+  padding: 4px 6px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* ----- Tutorial ----- */
+
+.jspsych-instructions-nav {
+  margin-top: 0.8em;
+}
+
+.jspsych-instructions-pagenum {
+  color: var(--vs-muted);
+  font-size: 15px;
+}
+
+.vs-demo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0.2em 0 0.9em;
+}
+
+.vs-demo-btn {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  border: 1px solid;
+}
+
+.vs-demo-accept {
+  color: #1d6b32;
+  border-color: #1d6b32;
+  background: #eaf6ed;
+}
+
+.vs-demo-reject {
+  color: #555;
+  border-color: #888;
+  background: #f2f2f2;
+}
+
+/* ----- Task load questionnaire ----- */
+
+.vs-tlx {
+  max-width: 980px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.vs-tlx-preamble {
+  margin: 0 0 0.2em;
+  color: var(--vs-muted);
+  font-weight: 600;
+}
+
+.vs-tlx-instruction {
+  font-size: 1.35em;
+  margin-bottom: 0.2em;
+}
+
+.vs-tlx-help {
+  color: var(--vs-muted);
+  font-size: 16px;
+  margin-bottom: 0.6em;
+}
+
+.vs-tlx-item {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 588px;
+  column-gap: 28px;
+  align-items: center;
+  padding: 8px 0 6px;
+  border-top: 1px solid var(--vs-line);
+}
+
+.vs-tlx-item:last-child {
+  border-bottom: 1px solid var(--vs-line);
+}
+
+.vs-tlx-label {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.vs-tlx-question {
+  font-size: 15px;
+  line-height: 1.35;
+  color: #333b48;
+}
+
+.vs-tlx-note {
+  font-size: 13px;
+  color: var(--vs-muted);
+  font-style: italic;
+}
+
+.vs-tlx-scale-wrap {
+  width: 588px;
+}
+
+.vs-tlx-scale {
+  position: relative;
+  display: flex;
+  height: 38px;
+}
+
+/* the horizontal scale line, from the first to the last tick */
+.vs-tlx-scale::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  background: #3d4552;
+  pointer-events: none;
+}
+
+.vs-tlx-step {
+  position: relative;
+  flex: 0 0 28px;
+  height: 38px;
+  cursor: pointer;
+}
+
+.vs-tlx-step input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.vs-tlx-cell {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+}
+
+.vs-tlx-tick {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: #3d4552;
+}
+
+.vs-tlx-mid .vs-tlx-tick,
+.vs-tlx-end .vs-tlx-tick {
+  height: 24px;
+}
+
+.vs-tlx-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 12px;
+  height: 30px;
+  margin-left: -6px;
+  border-radius: 3px;
+  background: transparent;
+}
+
+.vs-tlx-step:hover .vs-tlx-cell {
+  background: var(--vs-accent-soft);
+}
+
+.vs-tlx-step:hover .vs-tlx-mark {
+  background: rgba(31, 95, 191, 0.35);
+}
+
+.vs-tlx-step input:checked + .vs-tlx-cell .vs-tlx-mark {
+  background: var(--vs-accent);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--vs-accent);
+}
+
+.vs-tlx-step input:focus-visible + .vs-tlx-cell {
+  outline: 3px solid #f0b400;
+  outline-offset: 0;
+}
+
+.vs-tlx-anchors {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333b48;
+}
+
+.vs-tlx-answered .vs-tlx-label::after {
+  content: " \2713";
+  color: #1d6b32;
+}
+
+.vs-tlx-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.vs-tlx-status {
+  margin: 0;
+  color: var(--vs-muted);
+  font-size: 15px;
+}
+
+/* ----- Break, saving, fallback, end ----- */
+
+.vs-countdown {
+  font-size: 1.15em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 18px auto 0;
+  border: 4px solid var(--vs-line);
+  border-top-color: var(--vs-accent);
+  border-radius: 50%;
+  animation: vs-spin 1s linear infinite;
+}
+
+@keyframes vs-spin {
+  to { transform: rotate(360deg); }
+}
+
+.vs-data-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0.6em 0 1em -0.75em;
+}
+
+.vs-copy-status {
+  color: #1d6b32;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vs-pid {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.03em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-spinner {
+    animation: none;
+  }
+}

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Visual search task</title>
+  <link rel="stylesheet" href="css/style.css" id="vs-style">
+  <link rel="stylesheet" href="css/task.css">
+</head>
+<body>
+  <div id="vs-boot" class="vs-shell-box" role="status">Loading the task...</div>
+  <div id="vs-shell" hidden></div>
+  <div id="vs-jspsych"></div>
+  <noscript><div class="vs-shell-box vs-shell-error">This task needs JavaScript. Please turn it on and reload the page.</div></noscript>
+
+  <script>
+  /*
+   * Loads jsPsych and its plugins (pinned versions) one after another,
+   * first from unpkg and, if that fails, from jsDelivr. Then loads the
+   * local files and starts the task. The upload plugin (plugin-pipe) is
+   * only needed at the very end: if it cannot be loaded the task still
+   * runs, and the save step offers the download instead.
+   */
+  (function () {
+    'use strict';
+    var CDNS = ['https://unpkg.com/', 'https://cdn.jsdelivr.net/npm/'];
+    var CSS = 'jspsych@8.5.0/css/jspsych.css';
+    var LIBS = [
+      'jspsych@8.5.0/dist/index.browser.min.js',
+      '@jspsych/plugin-html-button-response@2.1.0/dist/index.browser.min.js',
+      '@jspsych/plugin-survey-html-form@2.1.0/dist/index.browser.min.js',
+      '@jspsych/plugin-fullscreen@2.1.0/dist/index.browser.min.js',
+      '@jspsych/plugin-instructions@2.1.0/dist/index.browser.min.js',
+      '@jspsych/plugin-call-function@2.1.0/dist/index.browser.min.js',
+      '@jspsych-contrib/plugin-pipe@0.6.0/dist/index.browser.min.js'
+    ];
+    var OPTIONAL = { '@jspsych-contrib/plugin-pipe@0.6.0/dist/index.browser.min.js': true };
+    var LOCAL = [
+      'config.js',
+      'js/stimuli.js',
+      'js/ai-schedule.js',
+      'js/plugin-spot-diff.js',
+      'js/plugin-tlx.js',
+      'js/text.js',
+      'js/experiment.js'
+    ];
+    var TIMEOUT_MS = 20000;
+    var failed = false;
+
+    function fail() {
+      if (failed) return;
+      failed = true;
+      var el = document.getElementById('vs-boot');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'vs-boot';
+        document.body.appendChild(el);
+      }
+      el.className = 'vs-shell-box vs-shell-error';
+      el.setAttribute('role', 'alert');
+      el.textContent = 'Could not load the task. Please check your connection and reload.';
+    }
+
+    function loadScript(url, ok, bad) {
+      var s = document.createElement('script');
+      var settled = false;
+      var timer = setTimeout(function () { settle(bad); }, TIMEOUT_MS);
+      function settle(fn) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        s.onload = s.onerror = null;
+        fn();
+      }
+      s.onload = function () { settle(ok); };
+      s.onerror = function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        settle(bad);
+      };
+      s.async = false;
+      s.src = url;
+      document.head.appendChild(s);
+    }
+
+    function loadFromCdn(path, ok, bad, i) {
+      i = i || 0;
+      if (i >= CDNS.length) { bad(); return; }
+      loadScript(CDNS[i] + path, ok, function () { loadFromCdn(path, ok, bad, i + 1); });
+    }
+
+    function loadCss(i) {
+      if (i >= CDNS.length) return;
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = CDNS[i] + CSS;
+      link.onerror = function () {
+        if (link.parentNode) link.parentNode.removeChild(link);
+        loadCss(i + 1);
+      };
+      // Before the local style sheet, so that css/style.css wins.
+      var local = document.getElementById('vs-style');
+      document.head.insertBefore(link, local);
+    }
+
+    function loadAll(k) {
+      if (k < LIBS.length) {
+        var next = function () { loadAll(k + 1); };
+        var missing = OPTIONAL[LIBS[k]] ? function () {
+          window.VS_MISSING_LIBS = (window.VS_MISSING_LIBS || []).concat([LIBS[k]]);
+          next();
+        } : fail;
+        loadFromCdn(LIBS[k], next, missing);
+        return;
+      }
+      var j = k - LIBS.length;
+      if (j < LOCAL.length) {
+        loadScript(LOCAL[j], function () { loadAll(k + 1); }, fail);
+        return;
+      }
+      if (typeof initJsPsych !== 'function' || !window.VS || !window.VS.Experiment) {
+        fail();
+        return;
+      }
+      try {
+        window.VS.Experiment.start();
+      } catch (err) {
+        if (window.console && console.error) console.error(err);
+        fail();
+      }
+    }
+
+    loadCss(0);
+    loadAll(0);
+  })();
+  </script>
+</body>
+</html>
