@@ -226,8 +226,10 @@ describe('four cells in debug mode', { concurrency: 4 }, () => {
           assert.strictEqual(c.disabledAfter5, true, 'Continue locked with 5 of 6');
           assert.strictEqual(c.disabledAfter6, false, 'Continue unlocked with 6 of 6');
           assert.strictEqual(c.instruction, 'Rate the block of image pairs you just completed.');
-          for (const vals of c.radios) assert.deepStrictEqual(vals, Array.from({ length: 21 }, (_, k) => k * 5));
-          assert.deepStrictEqual(c.anchors[3], ['Perfect', 'Failure']);
+          const up = Array.from({ length: 21 }, (_, k) => k * 5);
+          c.radios.forEach((vals, k) => assert.deepStrictEqual(vals, k === 3 ? up.slice().reverse() : up));
+          assert.deepStrictEqual(c.anchors[3], ['Failure', 'Perfect'], 'Perfect at the right end');
+          assert.strictEqual(tlxRows[i].tlx_reversed, 'pf');
           assert.ok(c.anchors.filter((a, k) => k !== 3).every((a) => a[0] === 'Very low' && a[1] === 'Very high'));
           const r = tlxRows[i];
           const got = ['md', 'pd', 'td', 'pf', 'ef', 'fr'].map((k) => Number(r['tlx_' + k]));

@@ -315,8 +315,7 @@
         { key: 'pf', label: 'Performance',
           question: 'How successful were you in accomplishing what you ' +
             'were asked to do?',
-          low: 'Perfect', high: 'Failure',
-          note: '0 = perfect, 100 = failure' },
+          low: 'Perfect', high: 'Failure', reversed: true},
         { key: 'ef', label: 'Effort',
           question: 'How hard did you have to work to accomplish your ' +
             'level of performance?',

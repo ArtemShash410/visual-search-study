@@ -81,7 +81,7 @@ Empty cell = not available or not applicable.
 | `block_number` | 1 or 2 (position in the session) |
 | `condition` | `unassisted` or `ai_assisted` |
 | `image_set` | A or B |
-| `tlx_md`, `tlx_pd`, `tlx_td`, `tlx_pf`, `tlx_ef`, `tlx_fr` | task load (NASA-TLX) subscales: mental demand, physical demand, temporal demand, performance (0 = perfect, 100 = poor), effort, frustration; 0-100 in steps of 5 |
+| `tlx_md`, `tlx_pd`, `tlx_td`, `tlx_pf`, `tlx_ef`, `tlx_fr` | task load (NASA-TLX) subscales: mental demand, physical demand, temporal demand, performance (0 = perfect, 100 = poor; shown on screen with Perfect at the right end, `tlx_reversed` = `pf` in the raw data), effort, frustration; 0-100 in steps of 5 |
 | `tlx_raw` | mean of the six subscales, rounded half up to 1 decimal |
 | `hits` | differences found: free clicks within the hit radius of a difference plus accepted marks with `mark_correct` = 1 |
 | `total_diffs` | differences shown (4 per pair) |

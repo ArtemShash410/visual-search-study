@@ -140,7 +140,8 @@ test('task load questionnaire: six items with the standard wording and anchors',
     ['fr', 'Frustration', 'How insecure, discouraged, irritated, stressed, and annoyed were you?', 'Very low', 'Very high']
   ];
   assert.deepStrictEqual(t.items.map((i) => [i.key, i.label, i.question, i.low, i.high]), want);
-  assert.strictEqual(t.items[3].note, '0 = perfect, 100 = failure');
+  assert.strictEqual(t.items[3].note, 'On this scale, Perfect is on the right.');
+  assert.deepStrictEqual(t.items.map((i) => !!i.reversed), [false, false, false, true, false, false]);
   assert.ok(t.items.filter((i) => i.note).length === 1);
 });
 
