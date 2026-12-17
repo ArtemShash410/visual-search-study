@@ -34,7 +34,7 @@ ONLY_BROWSER = os.environ.get("VSS_ONLY_BROWSER") == "1"
 
 # Column names and order, fixed by the study plan (tables 7a, 7b, 7c).
 PARTICIPANT_COLUMNS = (
-    "participant_id, cell, cell_source, order, ai_set, age, gender, vision_ok, imaging_experience, "
+    "participant_id, submission_number, cell, cell_source, order, ai_set, age, gender, vision_ok, imaging_experience, "
     "puzzle_experience, ai_tool_use, attention_passed, trust_mean, session_minutes, median_pair_time_s, "
     "included, excluded_reason, start_time_local, user_agent_short").split(", ")
 BLOCK_COLUMNS = (
@@ -124,6 +124,28 @@ class PipelineChecks:
         self.assertNotIn("nan", " ".join(",".join(r.values()) for r in self.participants + self.blocks).lower().split(","))
 
     # -- participant table -------------------------------------------------
+
+    def test_submission_numbers(self):
+        """1..k over complete non-debug sessions, in order of session_end_local (UTC)."""
+        from datetime import datetime
+        nums = {p["participant_id"]: p["submission_number"] for p in self.participants}
+        given = sorted(int(v) for v in nums.values() if v)
+        self.assertEqual(given, list(range(1, len(given) + 1)))
+        timed = []
+        for p in self.participants:
+            pid = p["participant_id"]
+            rows = self.sessions.get(pid)
+            if rows is None:
+                continue
+            debug = any(r.get("debug") == "1" for r in rows)
+            if debug or "incomplete_session" in p["excluded_reason"]:
+                self.assertEqual(nums[pid], "", pid)
+                continue
+            self.assertNotEqual(nums[pid], "", pid)
+            end = [r["session_end_local"] for r in rows if r.get("task") == "session_end" and r.get("session_end_local")]
+            timed.append((datetime.fromisoformat(end[-1]), int(nums[pid]), pid))
+        timed.sort()
+        self.assertEqual([n for _, n, _ in timed], sorted(n for _, n, _ in timed), "numbers follow submission time")
 
     def test_participant_rows(self):
         for p in self.participants:
