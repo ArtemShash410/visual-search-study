@@ -182,6 +182,48 @@
     return out;
   }
 
+  /**
+   * Cell from a DataPipe condition number (0-3 -> cell 1-4). Anything else,
+   * such as an error, a missing answer or a dashboard set to more than four
+   * conditions, gives null so that the random cell is kept.
+   */
+  function cellFromCondition(res) {
+    if (typeof res !== 'number' || Math.floor(res) !== res || res < 0 || res > 3) return null;
+    return res + 1;
+  }
+
+  /**
+   * Single participant link: when the link has no cell, asks DataPipe for
+   * the next cell (round-robin over cells 1-4, see README). Keeps the random
+   * cell from parseParams when this is off, in debug mode, or when DataPipe
+   * does not answer with a usable cell within CELL_ASSIGN_TIMEOUT_MS.
+   * Always resolves.
+   */
+  function assignCell(p) {
+    var id = CONFIG.DATAPIPE_EXPERIMENT_ID;
+    if (p.cell_source !== 'random' || p.debug || !CONFIG.ASSIGN_CELL_VIA_DATAPIPE ||
+        !id || id === 'REPLACE_ME' ||
+        typeof jsPsychPipe === 'undefined' || !jsPsychPipe.getCondition) {
+      return Promise.resolve();
+    }
+    shellMessage('', TEXT.preparing);
+    var request;
+    try {
+      request = Promise.resolve(jsPsychPipe.getCondition(id));
+    } catch (e) {
+      request = Promise.resolve(null);
+    }
+    request = request.catch(function () { return null; });
+    var timeout = wait(CONFIG.CELL_ASSIGN_TIMEOUT_MS).then(function () { return null; });
+    return Promise.race([request, timeout]).then(function (res) {
+      var cell = cellFromCondition(res);
+      if (cell !== null) {
+        p.cell = cell;
+        p.cell_source = 'datapipe';
+      }
+    });
+  }
+
   /** Order, assistant set and the two blocks for a cell. */
   function cellInfo(cell) {
     var c = CELLS[cell];
@@ -1076,7 +1118,7 @@
           var f = TEXT.fallback;
           return '<div class="vs-text vs-fallback"><h1>' + esc(f.title) + '</h1>' +
             '<p>' + esc(f.body) + '</p><p><strong>' + esc(f.instruction) + '</strong></p>' +
-            dataButtonsHtml() + '<p>' + f.contact() + '</p></div>';
+            dataButtonsHtml() + '</div>';
         },
         choices: [TEXT.fallback.button],
         button_html: primaryButtons(['vs-btn-secondary']),
@@ -1187,7 +1229,7 @@
     state.params = p;
     checkDevice(function () {
       if (p.debug) debugGate(run);
-      else run();
+      else assignCell(p).then(run, run);
     });
   }
 
@@ -1195,6 +1237,7 @@
     start: start,
     parseParams: parseParams,
     cellInfo: cellInfo,
+    cellFromCondition: cellFromCondition,
     userAgentShort: userAgentShort,
     trustMean: trustMean,
     localIso: localIso,

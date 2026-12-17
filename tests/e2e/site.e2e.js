@@ -551,8 +551,89 @@ describe('links and devices', { concurrency: 4 }, () => {
     });
   }
 
-  test('missing cell and pid: random cell (recorded as random), generated ID', async () => {
+  test('single link: cell from DataPipe condition assignment, generated ID', async () => {
+    await withPage({ condition: () => ({ status: 200, body: { message: 'Success', condition: 2 } }) }, async (page) => {
+      await page.goto(server.base + 'index.html');
+      await page.waitForSelector('#consent-agree');
+      await page.check('#consent-agree');
+      await page.click('#consent-continue');
+      await page.waitForSelector('#jspsych-fullscreen-btn');
+      const row = await page.evaluate(() => VS.jsPsych.data.get().values()[0]);
+      assert.strictEqual(row.cell_source, 'datapipe');
+      assert.strictEqual(row.cell, 3);
+      assert.deepStrictEqual([row.order, row.ai_set], [CELLS[3].order, CELLS[3].ai_set]);
+      assert.strictEqual(page.vss.condition.length, 1);
+      assert.strictEqual(page.vss.condition[0].json.experimentID, CONFIG.DATAPIPE_EXPERIMENT_ID);
+      assert.strictEqual(page.vss.pipe.length, 0, 'no upload yet');
+    });
+  });
+
+  test('single link: successive starts get cells 1, 2, 3, 4 in turn', async () => {
+    let n = 0;
+    const condition = () => ({ status: 200, body: { message: 'Success', condition: n++ % 4 } });
+    const got = [];
+    for (let i = 0; i < 4; i++) {
+      await withPage({ condition }, async (page) => {
+        await page.goto(server.base + 'index.html');
+        await page.waitForSelector('#consent-agree');
+        got.push(await page.evaluate(() => VS.Experiment.state.params.cell));
+      });
+    }
+    assert.deepStrictEqual(got, [1, 2, 3, 4]);
+  });
+
+  test('cellFromCondition accepts only 0-3', async () => {
     await withPage({}, async (page) => {
+      await page.goto(server.base + 'index.html?cell=1&pid=T01');
+      await page.waitForSelector('#consent-agree');
+      const out = await page.evaluate(() => [0, 1, 2, 3, 4, -1, 1.5, '1', undefined, null, new Error('x')]
+        .map((v) => VS.Experiment.cellFromCondition(v)));
+      assert.deepStrictEqual(out, [1, 2, 3, 4, null, null, null, null, null, null, null]);
+    });
+  });
+
+  const FALLBACKS = [
+    ['assignment not active (400)', { condition: () => ({ status: 400, body: { error: 'CONDITION_ASSIGNMENT_NOT_ACTIVE' } }) }, 1],
+    ['network error', { condition: () => 'abort' }, 1],
+    ['no answer (time-out)', { condition: () => 'hang' }, 1],
+    ['too many conditions in the dashboard', { condition: () => ({ status: 200, body: { message: 'Success', condition: 7 } }) }, 1],
+    ['switched off in config', { config: { ASSIGN_CELL_VIA_DATAPIPE: false } }, 0],
+    ['upload plugin missing', { blockPipePlugin: true }, 0]
+  ];
+  for (const [name, opts, nRequests] of FALLBACKS) {
+    test(`single link falls back to a random cell: ${name}`, async () => {
+      const o = Object.assign({}, opts, { config: Object.assign({ CELL_ASSIGN_TIMEOUT_MS: 500 }, opts.config || {}) });
+      await withPage(o, async (page) => {
+        const t0 = Date.now();
+        await page.goto(server.base + 'index.html');
+        await page.waitForSelector('#consent-agree', { timeout: 15000 });
+        const p = await page.evaluate(() => VS.Experiment.state.params);
+        assert.strictEqual(p.cell_source, 'random');
+        assert.ok(CELLS[p.cell], 'cell 1-4');
+        assert.strictEqual(page.vss.condition.length, nRequests);
+        assert.ok(Date.now() - t0 < 12000);
+      });
+    });
+  }
+
+  for (const q of ['cell=2', 'debug=1']) {
+    test(`?${q}: no condition request`, async () => {
+      await withPage({}, async (page) => {
+        await page.goto(server.base + 'index.html?' + q);
+        await page.waitForSelector(q === 'debug=1' ? '#vs-enter-debug' : '#consent-agree');
+        if (q === 'debug=1') {
+          await page.click('#vs-enter-debug');
+          await page.waitForSelector('#consent-agree');
+        }
+        const p = await page.evaluate(() => VS.Experiment.state.params);
+        assert.strictEqual(p.cell_source, q === 'cell=2' ? 'url' : 'random');
+        assert.strictEqual(page.vss.condition.length, 0);
+      });
+    });
+  }
+
+  test('missing cell and pid with DataPipe unavailable: random cell (recorded as random), generated ID', async () => {
+    await withPage({ config: { ASSIGN_CELL_VIA_DATAPIPE: false } }, async (page) => {
       await page.goto(server.base + 'index.html');
       await page.waitForSelector('#consent-agree');
       await page.check('#consent-agree');
@@ -599,6 +680,19 @@ describe('links and devices', { concurrency: 4 }, () => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.click('#vs-check-again');
       await page.waitForSelector('#consent-agree', { timeout: 5000 });
+    });
+  });
+
+  test('single link: a blocked narrow window takes no DataPipe slot', async () => {
+    await withPage({ viewport: { width: 900, height: 700 } }, async (page) => {
+      await page.goto(server.base + 'index.html');
+      await page.waitForSelector('#vs-check-again');
+      assert.strictEqual(page.vss.condition.length, 0);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.click('#vs-check-again');
+      await page.waitForSelector('#consent-agree', { timeout: 5000 });
+      assert.strictEqual(page.vss.condition.length, 1);
+      assert.strictEqual(await page.evaluate(() => VS.Experiment.state.params.cell_source), 'datapipe');
     });
   });
 

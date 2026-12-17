@@ -103,7 +103,10 @@ function vendorFile(urlPath) {
  * opts:
  *   viewport, context (extra context options),
  *   config: object merged into window.CONFIG after config.js runs,
- *   pipe: (n, body) => 'abort' | 'hang' | { status, body }  (DataPipe mock; default success),
+ *   pipe: (n, body) => 'abort' | 'hang' | { status, body }  (DataPipe upload mock; default success),
+ *   condition: (n, body) => 'abort' | 'hang' | { status, body }  (DataPipe condition
+ *     assignment mock; default round-robin 0, 1, 2, 3, 0, ...). Condition requests
+ *     are recorded in rec.condition, uploads in rec.pipe.
  *   blockUnpkg / blockCdn: simulate CDN failures; blockPipePlugin: only the
  *   upload plugin fails on both CDNs.
  */
@@ -113,7 +116,7 @@ async function newPage(browser, server, opts = {}) {
     acceptDownloads: true
   }, opts.context || {}));
   const page = await context.newPage();
-  const rec = { errors: [], pipe: [], cdn: [], hosts: new Set(), downloads: [] };
+  const rec = { errors: [], pipe: [], condition: [], cdn: [], hosts: new Set(), downloads: [] };
   page.vss = rec;
   page.on('pageerror', (e) => rec.errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') rec.errors.push('console: ' + m.text()); });
@@ -154,9 +157,17 @@ async function newPage(browser, server, opts = {}) {
     }
     let json = null;
     try { json = JSON.parse(body.toString('utf8')); } catch (e) { json = null; }
-    rec.pipe.push({ url: req.url(), method: req.method(), gzip: gz, json, t: Date.now() });
-    const handler = opts.pipe || (() => ({ status: 201, body: { message: 'Success' } }));
-    const res = handler(rec.pipe.length, json);
+    let res;
+    if (/\/api\/condition\/?$/.test(new URL(req.url()).pathname)) {
+      rec.condition.push({ url: req.url(), method: req.method(), json, t: Date.now() });
+      const handler = opts.condition ||
+        ((n) => ({ status: 200, body: { message: 'Success', condition: (n - 1) % 4 } }));
+      res = handler(rec.condition.length, json);
+    } else {
+      rec.pipe.push({ url: req.url(), method: req.method(), gzip: gz, json, t: Date.now() });
+      const handler = opts.pipe || (() => ({ status: 201, body: { message: 'Success' } }));
+      res = handler(rec.pipe.length, json);
+    }
     if (res === 'abort') return route.abort();
     if (res === 'hang') return undefined;   // never answered (upload timeout)
     return route.fulfill({ status: res.status, contentType: 'application/json', body: JSON.stringify(res.body) });

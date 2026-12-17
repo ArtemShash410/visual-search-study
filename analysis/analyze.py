@@ -70,7 +70,7 @@ REASON_ORDER = ("imaging_experience", "vision_not_ok", "attention_failed", "inco
                 "median_pair_time_lt_10s", "debug_data")
 
 PARTICIPANT_COLUMNS = [
-    "participant_id", "cell", "cell_source", "order", "ai_set", "age", "gender", "vision_ok",
+    "participant_id", "submission_number", "cell", "cell_source", "order", "ai_set", "age", "gender", "vision_ok",
     "imaging_experience", "puzzle_experience", "ai_tool_use", "attention_passed", "trust_mean",
     "session_minutes", "median_pair_time_s", "included", "excluded_reason", "start_time_local",
     "user_agent_short",
@@ -1274,6 +1274,36 @@ def write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
     df.to_csv(path, index=False, lineterminator="\n")
 
 
+def submission_time(src: Source):
+    """When the session was submitted: session_end_local of the last session_end row,
+    else the UTC stamp in a file name such as k7r4mzq2_20260302T130509Z.csv."""
+    for r in reversed(src.rows):
+        if task_of(r) == "session_end":
+            t = parse_time(r.get("session_end_local"))
+            if t is not None:
+                return t
+    m = re.search(r"_(\d{8}T\d{6})Z", src.path.name)
+    if m:
+        return datetime.strptime(m.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+    return None
+
+
+def submission_numbers(chosen: dict) -> dict:
+    """Numbers 1, 2, 3, ... for complete sessions in the order they were submitted.
+    Debug sessions are never numbered (also not with --include-debug), so adding them
+    does not move anyone's number; neither are incomplete sessions or sessions
+    without any time."""
+    timed = []
+    for pid, src in chosen.items():
+        if src.debug or not src.complete:
+            continue
+        t = submission_time(src)
+        if t is not None:
+            timed.append((t, str(src.path), pid))
+    timed.sort()
+    return {pid: i + 1 for i, (_, _, pid) in enumerate(timed)}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Rebuild participant/block/click-log tables and results.md "
                                              "from raw task CSV files.")
@@ -1293,9 +1323,11 @@ def main(argv=None) -> int:
     sources = load_sources(files, log)
     chosen = choose_sessions(sources, log)
 
+    numbers = submission_numbers(chosen)
     participants, blocks, clicks, extras = [], [], [], {}
     for pid in sorted(chosen, key=natural_key):
         p, b, c, e = build_participant(pid, chosen[pid], args.include_debug, log)
+        p["submission_number"] = numbers.get(pid, "")
         participants.append(p)
         blocks.extend(b)
         clicks.extend(c)

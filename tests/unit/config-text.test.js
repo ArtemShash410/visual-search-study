@@ -60,6 +60,9 @@ test('fixed settings from the study design', () => {
   assert.ok(CONFIG.DATAPIPE_EXPERIMENT_ID === 'REPLACE_ME' || /^[A-Za-z0-9]{12}$/.test(CONFIG.DATAPIPE_EXPERIMENT_ID),
     'DataPipe ID is the placeholder or a 12-character ID');
   assert.ok(CONFIG.SAVE_TIMEOUT_MS > 0 && CONFIG.SAVE_RETRY_DELAY_MS >= 0);
+  assert.strictEqual(typeof CONFIG.ASSIGN_CELL_VIA_DATAPIPE, 'boolean');
+  assert.ok(Number.isInteger(CONFIG.CELL_ASSIGN_TIMEOUT_MS) && CONFIG.CELL_ASSIGN_TIMEOUT_MS > 0 &&
+    CONFIG.CELL_ASSIGN_TIMEOUT_MS <= 10000, 'CELL_ASSIGN_TIMEOUT_MS: a short wait in ms');
 });
 
 test('information letter: required elements, duration from the profile', () => {

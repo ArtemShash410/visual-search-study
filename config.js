@@ -56,6 +56,14 @@
     SAVE_TIMEOUT_MS: 30000,     // one upload attempt is abandoned after this
     SAVE_RETRY_DELAY_MS: 1500,
 
+    // Order assignment for the single participant link (no ?cell in the link).
+    // true: ask DataPipe for the next cell (condition assignment switched on in
+    // the DataPipe dashboard with 4 conditions), so cells 1-4 are handed out in
+    // turn; if DataPipe does not answer in time a cell is drawn at random.
+    // false: always draw at random.
+    ASSIGN_CELL_VIA_DATAPIPE: true,
+    CELL_ASSIGN_TIMEOUT_MS: 5000,
+
     // Device check
     MIN_WINDOW_WIDTH: 1000,
 

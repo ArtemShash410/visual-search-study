@@ -36,6 +36,7 @@
     contact: RESEARCHER_CONTACT,
 
     // ----- Before the session starts -----------------------------------
+    preparing: 'Preparing the task...',
     invalidLink: 'This link is not valid. Please ask the researcher for a new link.',
     startError: 'Could not start the task. Please reload the page. ' +
       'If this keeps happening, please contact the researcher.',
