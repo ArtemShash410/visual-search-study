@@ -53,9 +53,7 @@ line `ACTIVE_PROFILE`:
 The information letter takes the duration from the active profile. The analysis works out the
 number of pairs per block from the data.
 
-## Participant link
-
-Everyone gets the same link:
+## Participant link=
 
 <https://artemshash410.github.io/visual-search-study/>
 
@@ -69,20 +67,6 @@ Everyone gets the same link:
 - **Participant number.** The analysis numbers complete sessions 1, 2, 3, ... in the order they
   were submitted (`submission_number` in `participant.csv`, from the time on the `session_end`
   row). Debug and incomplete sessions get no number.
-
-### One-time DataPipe setup
-
-1. Open the experiment at [pipe.jspsych.org](https://pipe.jspsych.org) (ID `wwBdRhMDfwFW`).
-2. Turn on **condition assignment** and set **How many conditions?** to **4**.
-3. Do one test run with the plain link and check that the first rows of the file say
-   `cell_source = datapipe`. If they say `random`, condition assignment is off or set wrongly.
-
-Every visit with the plain link takes the next cell, also a visit where the person then declines
-consent, so the balance holds over starts rather than over completed sessions. For your own test
-runs use `?debug=1` or a fixed `?cell=N`; these do not take a cell from DataPipe. To always draw
-at random instead, set `ASSIGN_CELL_VIA_DATAPIPE: false` in `config.js`.
-
-`?cell=N` (1-4) and `?pid=CODE` still work, for example to test one order.
 
 ## Analysis
 
