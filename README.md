@@ -53,7 +53,7 @@ line `ACTIVE_PROFILE`:
 The information letter takes the duration from the active profile. The analysis works out the
 number of pairs per block from the data.
 
-## Participant link=
+## Participant link
 
 <https://artemshash410.github.io/visual-search-study/>
 
